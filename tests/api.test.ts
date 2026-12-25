@@ -174,7 +174,7 @@ describe('MOTORWAY GAP HTTP API', () => {
     expect(res.headers.get('Content-Security-Policy')).toContain("script-src 'self'");
     const html = await res.text();
     expect(html).toContain('/vendor/three.min.js');
-    expect(html).toContain('/game.js?v=7');
+    expect(html).toContain('/game.js?v=8');
     expect(html).toContain('MOTORWAY');
   });
 

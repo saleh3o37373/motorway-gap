@@ -151,6 +151,7 @@ body {
   z-index: 4;
   pointer-events: none;
   opacity: 0;
+  will-change: opacity;
   background: radial-gradient(
     ellipse at 50% 54%,
     transparent 52%,
@@ -158,6 +159,63 @@ body {
     rgba(255, 90, 31, 0.24) 100%
   );
 }
+
+/* Pre-allocated 3D-Projected Floating World-Space Near-Miss Popups */
+.world-pop-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  pointer-events: none;
+  overflow: hidden;
+  contain: strict;
+}
+
+.world-pop {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.08rem;
+  opacity: 0;
+  transform: translate3d(-999px, -999px, 0);
+  will-change: transform, opacity;
+  contain: layout style;
+  white-space: nowrap;
+  text-align: center;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.92), 0 0 22px rgba(0, 0, 0, 0.72);
+}
+
+.world-pop-tag {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  color: var(--gold);
+}
+
+.world-pop-main {
+  font-family: var(--font-display);
+  font-size: 1.06rem;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  color: #ffffff;
+}
+
+.world-pop.is-cyan .world-pop-tag { color: var(--cyan); }
+.world-pop.is-cyan .world-pop-main {
+  color: #e0f7ff;
+  text-shadow: 0 0 18px rgba(56, 214, 255, 0.72), 0 2px 10px rgba(0, 0, 0, 0.92);
+}
+.world-pop.is-gold .world-pop-tag { color: #ffe08a; }
+.world-pop.is-gold .world-pop-main {
+  color: var(--gold);
+  text-shadow: 0 0 16px rgba(255, 184, 48, 0.65), 0 2px 10px rgba(0, 0, 0, 0.92);
+}
+.world-pop.is-amber .world-pop-tag { color: #ff9c6e; }
 
 /* =========================================================================
    1. CINEMATIC MOTORSPORT IGNITION PRE-LOADER (#boot-screen)
@@ -825,8 +883,13 @@ body {
   transition: transform 0.16s ease;
 }
 
-.cta-launch:hover .cta-launch-arrow {
-  transform: translateX(4px);
+.paint-orb:active {
+  transform: scale(0.95);
+}
+
+.cta-launch:active {
+  transform: translateY(0) scale(0.985);
+  filter: brightness(0.98);
 }
 
 /* Whisper-Clean Sub-Dock Controls Strip */
@@ -1030,8 +1093,9 @@ body {
   align-items: center;
   padding: 0.38rem 0.6rem;
   clip-path: var(--cut-sm);
-  background: linear-gradient(180deg, rgba(10, 12, 17, 0.80), rgba(10, 12, 17, 0.48));
-  backdrop-filter: blur(12px);
+  background: linear-gradient(180deg, rgba(10, 12, 17, 0.84), rgba(10, 12, 17, 0.56));
+  backdrop-filter: blur(8px);
+  contain: layout style;
   border-bottom: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow: var(--bevel), 0 10px 28px rgba(0, 0, 0, 0.36);
 }
@@ -1123,8 +1187,7 @@ body {
   padding: 0.34rem 0.85rem;
   clip-path: var(--cut-sm);
   border: 1px solid var(--line);
-  background: var(--carbon-900);
-  backdrop-filter: blur(10px);
+  background: rgba(11, 13, 19, 0.88);
   color: var(--titanium);
   font-family: var(--font-mono);
   font-size: 0.66rem;
@@ -1132,7 +1195,7 @@ body {
   letter-spacing: 0.11em;
   text-transform: uppercase;
   cursor: pointer;
-  opacity: 0.82;
+  opacity: 0.84;
   transition: opacity 0.16s ease, border-color 0.18s ease, color 0.18s ease, background-color 0.18s ease;
 }
 
@@ -1237,11 +1300,22 @@ body {
   box-shadow: 0 8px 24px rgba(56, 214, 255, 0.45);
 }
 
-.speed-surge.is-pop {
-  animation: surgePop 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+.speed-surge.is-pop-a {
+  animation: surgePopA 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-@keyframes surgePop {
+.speed-surge.is-pop-b {
+  animation: surgePopB 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes surgePopA {
+  0% { opacity: 0; transform: translateY(10px) scale(0.82); }
+  18% { opacity: 1; transform: translateY(-2px) scale(1.06); }
+  72% { opacity: 1; transform: translateY(-6px) scale(1); }
+  100% { opacity: 0; transform: translateY(-16px) scale(0.95); }
+}
+
+@keyframes surgePopB {
   0% { opacity: 0; transform: translateY(10px) scale(0.82); }
   18% { opacity: 1; transform: translateY(-2px) scale(1.06); }
   72% { opacity: 1; transform: translateY(-6px) scale(1); }
@@ -1254,7 +1328,8 @@ body {
   align-items: center;
   gap: 0.88rem;
   background: var(--carbon-900);
-  backdrop-filter: blur(12px);
+  backdrop-filter: blur(8px);
+  contain: layout style;
   border: 1px solid var(--line);
   border-left: 3px solid var(--signal);
   box-shadow: var(--bevel), 0 14px 36px rgba(0, 0, 0, 0.48);
@@ -1279,6 +1354,7 @@ body {
   width: 96px;
   height: 96px;
   flex-shrink: 0;
+  contain: layout paint;
 }
 
 .gauge-svg {
@@ -1476,25 +1552,34 @@ body {
 }
 
 .touch-btn {
-  min-width: 56px;
+  min-width: 52px;
   min-height: 54px;
   clip-path: var(--cut-sm);
   border: 1px solid var(--line-strong);
-  background: var(--carbon-900);
-  backdrop-filter: blur(10px);
+  background: rgba(11, 13, 19, 0.88);
   color: var(--ink);
   font-family: var(--font-display);
   font-weight: 900;
   font-size: 1rem;
   cursor: pointer;
+  touch-action: manipulation;
 }
 
 .touch-btn--nitro {
-  flex: 1.25;
-  font-size: 0.82rem;
+  flex: 1.15;
+  font-size: 0.8rem;
   letter-spacing: 0.1em;
   border-color: var(--cyan);
-  background: rgba(56, 214, 255, 0.2);
+  background: rgba(56, 214, 255, 0.22);
+}
+
+.touch-btn--beam {
+  flex: 0.82;
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  border-color: rgba(214, 238, 255, 0.62);
+  background: rgba(186, 230, 253, 0.16);
+  color: #e0f4ff;
 }
 
 .touch-btn--brake {

@@ -107,12 +107,30 @@ app.get('/', (c) => {
           content="Carve down a sweeping 4-lane twilight UK motorway at up to 245 MPH. Enter your driver name, thread Close Calls for Slipstream Speed Surges, and claim #1 on the live leaderboard!"
         />
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-        <link rel="stylesheet" href="/styles.css?v=7" />
+        <link rel="stylesheet" href="/styles.css?v=8" />
       </head>
       <body>
         <main id="shell" class="shell" data-mode="boot">
           <div id="stage-mount" class="stage-mount" />
           <div id="speed-vignette" class="speed-vignette" aria-hidden="true" />
+          <div id="world-pop-layer" class="world-pop-layer" aria-hidden="true">
+            <div class="world-pop">
+              <span class="world-pop-tag" />
+              <strong class="world-pop-main" />
+            </div>
+            <div class="world-pop">
+              <span class="world-pop-tag" />
+              <strong class="world-pop-main" />
+            </div>
+            <div class="world-pop">
+              <span class="world-pop-tag" />
+              <strong class="world-pop-main" />
+            </div>
+            <div class="world-pop">
+              <span class="world-pop-tag" />
+              <strong class="world-pop-main" />
+            </div>
+          </div>
 
           {/* Cinematic Motorsport Ignition Pre-Loader */}
           <div id="boot-screen" class="boot-screen" role="status" aria-label="Loading Motorway Gap">
@@ -326,6 +344,10 @@ app.get('/', (c) => {
                   <span>
                     <kbd>S</kbd> BRAKE
                   </span>
+                  <span>
+                    <kbd>F</kbd>
+                    <kbd>SHIFT</kbd> FLASH
+                  </span>
                 </div>
                 <span class="substrip-tip">
                   Close calls boost speed up to 245 MPH · Best score saves automatically
@@ -485,6 +507,14 @@ app.get('/', (c) => {
               <button type="button" id="touch-nitro" class="touch-btn touch-btn--nitro">
                 NITRO
               </button>
+              <button
+                type="button"
+                id="touch-beam"
+                class="touch-btn touch-btn--beam"
+                aria-label="Flash High Beams"
+              >
+                BEAM
+              </button>
               <button type="button" id="touch-right" class="touch-btn" aria-label="Steer Right">
                 ▶
               </button>
@@ -642,7 +672,7 @@ app.get('/', (c) => {
         </main>
 
         <script src="/vendor/three.min.js" defer />
-        <script src="/game.js?v=7" defer />
+        <script src="/game.js?v=8" defer />
       </body>
     </html>
   );
