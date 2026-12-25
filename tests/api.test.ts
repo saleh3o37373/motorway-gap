@@ -107,6 +107,34 @@ describe('validateRunSubmission', () => {
     ).toThrow(ScoreValidationError);
   });
 
+  it('rejects spoofed high maxCombo with few close calls', () => {
+    expect(() =>
+      validateRunSubmission({
+        playerName: 'SPOOF_COMBO',
+        score: 90000,
+        closeCalls: 2,
+        topSpeedMph: 210,
+        distanceTenths: 5,
+        maxCombo: 400,
+        carSpec: 'crimson',
+      })
+    ).toThrow(/plausibility/i);
+  });
+
+  it('accepts a legitimate high-combo 245 MPH Slipstream Surge run', () => {
+    const out = validateRunSubmission({
+      playerName: 'APEX_M1',
+      score: 420000,
+      closeCalls: 34,
+      topSpeedMph: 245,
+      distanceTenths: 62,
+      maxCombo: 22,
+      carSpec: 'sunset',
+    });
+    expect(out.topSpeedMph).toBe(245);
+    expect(out.score).toBe(420000);
+  });
+
   it('rejects fabricated impossible scores via server plausibility check', () => {
     expect(() =>
       validateRunSubmission({
@@ -145,7 +173,7 @@ describe('MOTORWAY GAP HTTP API', () => {
     expect(res.headers.get('Content-Security-Policy')).toContain("script-src 'self'");
     const html = await res.text();
     expect(html).toContain('/vendor/three.min.js');
-    expect(html).toContain('/game.js?v=4');
+    expect(html).toContain('/game.js?v=6');
     expect(html).toContain('MOTORWAY');
   });
 
