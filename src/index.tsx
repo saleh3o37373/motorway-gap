@@ -107,7 +107,7 @@ app.get('/', (c) => {
           content="Carve down a sweeping 4-lane twilight UK motorway at up to 245 MPH. Enter your driver name, thread Close Calls for Slipstream Speed Surges, and claim #1 on the live leaderboard!"
         />
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-        <link rel="stylesheet" href="/styles.css?v=8" />
+        <link rel="stylesheet" href="/styles.css?v=9" />
       </head>
       <body>
         <main id="shell" class="shell" data-mode="boot">
@@ -184,23 +184,71 @@ app.get('/', (c) => {
             </div>
           </div>
 
-          {/* AAA Live 3D Showroom Menu — Floating Broadcast Header + Bottom Cockpit Launch Bar */}
+          {/* AAA Live 3D Showroom Menu — Broadcast Bar + 4-Car Spec Card + Bottom Cockpit Bar */}
           <section id="showroom-panel" class="showroom" aria-label="Motorway Gap Main Menu">
             <div class="showroom-vignette" aria-hidden="true" />
 
-            {/* Top Minimal Broadcast Bar */}
+            {/* Top Broadcast Bar */}
             <div class="sr-topbar">
-              <div class="sr-loc-pill">
-                <span class="sr-live-dot" aria-hidden="true" />
-                <span class="sr-loc-badge">M1</span>
-                <span class="sr-loc-txt">TWILIGHT EXPRESSWAY</span>
-                <span class="sr-loc-sep" aria-hidden="true" />
-                <span id="sr-total-runs" class="sr-loc-runs">
-                  LIVE GRID
-                </span>
+              <div class="sr-top-left">
+                <div class="sr-loc-pill">
+                  <span class="sr-live-dot" aria-hidden="true" />
+                  <span class="sr-loc-badge">M1</span>
+                  <span class="sr-loc-txt">EXPRESSWAY</span>
+                  <span class="sr-loc-sep" aria-hidden="true" />
+                  <span id="sr-total-runs" class="sr-loc-runs">
+                    LIVE GRID
+                  </span>
+                </div>
+
+                {/* 3-Mode Live 3D Weather / Atmosphere Switcher */}
+                <div
+                  id="weather-toggle"
+                  class="sr-weather-seg"
+                  role="radiogroup"
+                  aria-label="Atmosphere and weather mode"
+                >
+                  <button
+                    type="button"
+                    class="sr-weather-btn is-active"
+                    data-weather="dusk"
+                    role="radio"
+                    aria-checked="true"
+                  >
+                    <span class="wx-dot wx-dot--dusk" aria-hidden="true" />
+                    <span>DUSK</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="sr-weather-btn"
+                    data-weather="rain"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    <span class="wx-dot wx-dot--rain" aria-hidden="true" />
+                    <span>RAIN</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="sr-weather-btn"
+                    data-weather="neon"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    <span class="wx-dot wx-dot--neon" aria-hidden="true" />
+                    <span>NEON</span>
+                  </button>
+                </div>
               </div>
 
               <div class="sr-top-actions">
+                <div id="sr-pb-pill" class="sr-pb-pill" hidden>
+                  <span class="pb-tag">PB</span>
+                  <strong id="sr-pb-score" class="pb-score">
+                    0
+                  </strong>
+                </div>
+
                 <button
                   type="button"
                   id="wr-pill"
@@ -229,14 +277,105 @@ app.get('/', (c) => {
               </div>
             </div>
 
-            {/* Clean Editorial Title Crest (Upper Left — Unobstructed 3D Supercar Center-Right!) */}
-            <div class="sr-hero">
-              <div class="sr-eyebrow">UK 4-LANE HIGH-SPEED CUT-UP</div>
-              <h1 class="sr-title">
-                <span class="sr-title-main">MOTORWAY</span>
-                <span class="sr-title-accent">GAP</span>
-              </h1>
-              <div class="sr-accent-bar" aria-hidden="true" />
+            {/* Upper-Left Signature + Floating 4-Car Selector & Animated Telemetry Card */}
+            <div class="sr-hero-col">
+              <div class="sr-hero">
+                <div class="sr-eyebrow">UK 4-LANE HIGH-SPEED CUT-UP</div>
+                <h1 class="sr-title">
+                  <span class="sr-title-main">MOTORWAY</span>
+                  <span class="sr-title-accent">GAP</span>
+                </h1>
+                <div class="sr-accent-bar" aria-hidden="true" />
+              </div>
+
+              <div
+                id="car-selector-card"
+                class="car-spec-card"
+                data-car="m4"
+                role="region"
+                aria-label="Vehicle selection and specs"
+              >
+                <div class="car-tabs" role="tablist" aria-label="Choose supercar">
+                  <button
+                    type="button"
+                    class="car-tab is-active"
+                    data-car-model="m4"
+                    role="tab"
+                    aria-selected="true"
+                  >
+                    M4 GT-R
+                  </button>
+                  <button
+                    type="button"
+                    class="car-tab"
+                    data-car-model="gt3"
+                    role="tab"
+                    aria-selected="false"
+                  >
+                    911 GT3
+                  </button>
+                  <button
+                    type="button"
+                    class="car-tab"
+                    data-car-model="svj"
+                    role="tab"
+                    aria-selected="false"
+                  >
+                    SVJ V10
+                  </button>
+                  <button
+                    type="button"
+                    class="car-tab"
+                    data-car-model="rs6"
+                    role="tab"
+                    aria-selected="false"
+                  >
+                    RS6 CS
+                  </button>
+                </div>
+
+                <div class="car-meta-row">
+                  <span id="car-spec-class" class="car-meta-class">
+                    TWIN-TURBO I6 · RWD
+                  </span>
+                  <strong id="car-spec-vmax" class="car-meta-vmax">
+                    245 MPH
+                  </strong>
+                </div>
+
+                <div class="car-bars">
+                  <div class="car-bar-row">
+                    <span class="car-bar-lbl">SPEED</span>
+                    <div class="car-bar-track" aria-hidden="true">
+                      <div class="car-bar-fill car-bar-fill--speed" />
+                      <div class="car-bar-segs" />
+                    </div>
+                    <span id="car-stat-speed" class="car-bar-val">
+                      92
+                    </span>
+                  </div>
+                  <div class="car-bar-row">
+                    <span class="car-bar-lbl">GRIP</span>
+                    <div class="car-bar-track" aria-hidden="true">
+                      <div class="car-bar-fill car-bar-fill--grip" />
+                      <div class="car-bar-segs" />
+                    </div>
+                    <span id="car-stat-grip" class="car-bar-val">
+                      92
+                    </span>
+                  </div>
+                  <div class="car-bar-row">
+                    <span class="car-bar-lbl">NITRO</span>
+                    <div class="car-bar-track" aria-hidden="true">
+                      <div class="car-bar-fill car-bar-fill--nitro" />
+                      <div class="car-bar-segs" />
+                    </div>
+                    <span id="car-stat-nitro" class="car-bar-val">
+                      88
+                    </span>
+                  </div>
+                </div>
+              </div>
             </div>
 
             {/* Sleek Bottom Smoked-Glass Cockpit Launch Bar (Name Entry BEFORE Playing!) */}
@@ -271,7 +410,7 @@ app.get('/', (c) => {
 
                 <div class="dock-divider" aria-hidden="true" />
 
-                {/* Zone 2: Live 3D Exterior Paint Spec */}
+                {/* Zone 2: 6 Live 3D Luxury Metallic Paint Orbs */}
                 <div class="dock-zone dock-zone--garage" role="group" aria-label="Car paint spec">
                   <div class="dock-label-row">
                     <span class="dock-label">PAINT SPEC</span>
@@ -316,6 +455,24 @@ app.get('/', (c) => {
                     >
                       <span class="orb-core swatch--sunset" />
                     </button>
+                    <button
+                      type="button"
+                      class="paint-orb"
+                      data-car-spec="carbon"
+                      aria-label="Stealth Carbon"
+                      title="Stealth Carbon"
+                    >
+                      <span class="orb-core swatch--carbon" />
+                    </button>
+                    <button
+                      type="button"
+                      class="paint-orb"
+                      data-car-spec="frost"
+                      aria-label="Pearl Frost"
+                      title="Pearl Frost"
+                    >
+                      <span class="orb-core swatch--frost" />
+                    </button>
                   </div>
                 </div>
 
@@ -345,12 +502,14 @@ app.get('/', (c) => {
                     <kbd>S</kbd> BRAKE
                   </span>
                   <span>
-                    <kbd>F</kbd>
-                    <kbd>SHIFT</kbd> FLASH
+                    <kbd>F</kbd> FLASH
+                  </span>
+                  <span>
+                    <kbd>C</kbd> CAMERA
                   </span>
                 </div>
                 <span class="substrip-tip">
-                  Close calls boost speed up to 245 MPH · Best score saves automatically
+                  Draft, dodge interceptors &amp; thread close calls up to 258 MPH · Scores sync live
                 </span>
               </div>
             </div>
@@ -380,6 +539,32 @@ app.get('/', (c) => {
                 <div class="rival-track" aria-hidden="true">
                   <div id="rival-fill" class="rival-fill" />
                 </div>
+              </div>
+
+              {/* Police Heat Badge — strictly hidden unless interceptors are active */}
+              <div
+                id="heat-badge"
+                class="heat-badge"
+                data-heat="1"
+                role="status"
+                aria-live="polite"
+                hidden
+              >
+                <span class="heat-strobe" aria-hidden="true">
+                  <span class="heat-lamp heat-lamp--red" />
+                  <span class="heat-lamp heat-lamp--blue" />
+                </span>
+                <span id="heat-label" class="heat-label">
+                  HEAT 1
+                </span>
+                <span class="heat-pips" aria-hidden="true">
+                  <span class="heat-pip" />
+                  <span class="heat-pip" />
+                  <span class="heat-pip" />
+                </span>
+                <span id="heat-status" class="heat-status">
+                  PURSUIT
+                </span>
               </div>
             </div>
 
@@ -419,6 +604,17 @@ app.get('/', (c) => {
             </div>
 
             <div class="hud-buttons">
+              <button
+                type="button"
+                id="btn-cam"
+                class="pill-btn pill-btn--cam"
+                aria-label="Switch camera view (C)"
+              >
+                <span id="hud-cam-mode" class="cam-mode-txt">
+                  CHASE
+                </span>
+                <kbd class="pill-kbd">C</kbd>
+              </button>
               <button type="button" id="btn-board" class="pill-btn pill-btn--gold">
                 Top 15
               </button>
@@ -430,6 +626,25 @@ app.get('/', (c) => {
               </button>
             </div>
           </header>
+
+          {/* Middle-Right Translucent 4-Lane Tactical Traffic Radar */}
+          <aside id="radar-panel" class="radar-panel" aria-label="4-lane traffic radar" aria-hidden="true">
+            <div class="radar-head">
+              <span class="radar-dot" />
+              <span>RADAR</span>
+            </div>
+            <div class="radar-frame">
+              <canvas id="radar-canvas" class="radar-canvas" width={58} height={186} />
+              <div class="radar-scanlines" aria-hidden="true" />
+              <div class="radar-corners" aria-hidden="true" />
+            </div>
+            <div class="radar-lanes" aria-hidden="true">
+              <span>1</span>
+              <span>2</span>
+              <span>3</span>
+              <span>4</span>
+            </div>
+          </aside>
 
           {/* Skewed Broadcast Callout Slash */}
           <div id="hud-callout" class="hud-callout" aria-live="polite" />
@@ -476,6 +691,15 @@ app.get('/', (c) => {
                     <span class="shift-led" />
                     <span class="shift-led" />
                     <span class="shift-led" />
+                  </div>
+                  <div id="hud-draft-pill" class="draft-indicator" aria-live="polite">
+                    <span class="draft-chevrons" aria-hidden="true">
+                      »
+                    </span>
+                    <span id="hud-draft-label" class="draft-label">
+                      DRAFTING
+                    </span>
+                    <span class="draft-rate">+N2O</span>
                   </div>
                   <div class="nitro-head">
                     <span class="nitro-lbl">NITROUS</span>
@@ -549,9 +773,17 @@ app.get('/', (c) => {
                 <div class="debrief-stripe" aria-hidden="true" />
                 <div class="debrief-driver-row">
                   <span class="debrief-eyebrow">RUN COMPLETE</span>
-                  <span id="go-driver-pill" class="driver-pill">
-                    DRIVER
-                  </span>
+                  <div class="debrief-tag-pair">
+                    <span id="go-env-tag" class="env-pill">
+                      DUSK
+                    </span>
+                    <span id="go-car-tag" class="car-pill">
+                      M4 GT-R
+                    </span>
+                    <span id="go-driver-pill" class="driver-pill">
+                      DRIVER
+                    </span>
+                  </div>
                 </div>
                 <h2 class="debrief-title">
                   TOTALLED<span> //</span>
@@ -561,10 +793,26 @@ app.get('/', (c) => {
                 </div>
 
                 <div class="hero-score-block">
-                  <span class="hero-score-lbl">FINAL SCORE</span>
-                  <strong id="go-score" class="hero-score-val">
-                    0
-                  </strong>
+                  <div class="hero-score-main">
+                    <span class="hero-score-lbl">FINAL SCORE</span>
+                    <strong id="go-score" class="hero-score-val">
+                      0
+                    </strong>
+                  </div>
+                  <div class="hero-score-benchmarks">
+                    <div id="go-pb-badge" class="bench-pill bench-pill--pb">
+                      <span class="bench-lbl">PB</span>
+                      <strong id="go-pb-val" class="bench-val">
+                        —
+                      </strong>
+                    </div>
+                    <div id="go-wr-badge" class="bench-pill bench-pill--wr">
+                      <span class="bench-lbl">#1 GAP</span>
+                      <strong id="go-wr-val" class="bench-val">
+                        —
+                      </strong>
+                    </div>
+                  </div>
                 </div>
 
                 <div class="debrief-stats">
@@ -672,7 +920,7 @@ app.get('/', (c) => {
         </main>
 
         <script src="/vendor/three.min.js" defer />
-        <script src="/game.js?v=8" defer />
+        <script src="/game.js?v=9" defer />
       </body>
     </html>
   );

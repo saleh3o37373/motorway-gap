@@ -57,13 +57,13 @@ export function validateRunSubmission(raw: Record<string, unknown>): ValidatedRu
     throw new ScoreValidationError('Invalid car specification.');
   }
 
-  // Plausibility anti-cheat check (accounts for 245 MPH Overdrive 3.0x + stacked Slipstream Surges)
+  // Plausibility anti-cheat check (accounts for 258 MPH Overdrive 3.0x, Heat 3 1.5x, COP GAP, Slingshot & Mirror Graze)
   const effectiveMaxCombo = Math.min(maxCombo, closeCalls + 1);
   const rampCalls = Math.max(0, effectiveMaxCombo - 1);
   const plateauCalls = Math.max(0, closeCalls - rampCalls);
   const comboSum = (rampCalls * (effectiveMaxCombo + 2)) / 2 + plateauCalls * effectiveMaxCombo;
-  const maxCallScore = Math.round(comboSum * 1260 + closeCalls * 600);
-  const maxPlausible = distanceTenths * 750 + maxCallScore + 8000;
+  const maxCallScore = Math.round(comboSum * 1890 + closeCalls * 4050);
+  const maxPlausible = distanceTenths * 1250 + maxCallScore + 12000;
   if (score > maxPlausible) {
     throw new ScoreValidationError('Score failed server plausibility check.');
   }
