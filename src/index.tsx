@@ -105,44 +105,53 @@ app.get('/', (c) => {
           content="Roar down a packed 4-lane 3D motorway at 200 MPH. Gap traffic, nail razor-thin Close Calls for huge combo multipliers, refill Nitro, and climb the live Global Leaderboard!"
         />
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-        <link rel="stylesheet" href="/styles.css?v=3" />
+        <link rel="stylesheet" href="/styles.css?v=4" />
       </head>
       <body>
         <main class="shell">
           <div id="stage-mount" class="stage-mount" />
+          <div id="speed-vignette" class="speed-vignette" aria-hidden="true" />
 
-          {/* Top Floating HUD */}
+          {/* Top Floating Motorsport Telemetry Bar */}
           <header class="hud-top">
             <div class="brand-lockup">
               <span class="m-badge">M1</span>
-              <div>
-                <div class="brand-name">MOTORWAY GAP</div>
-                <div class="brand-sub">HIGH-SPEED TRAFFIC CUT-UP</div>
+              <div class="brand-text">
+                <div class="brand-name">MOTORWAY <span>GAP</span></div>
+                <div class="brand-sub">TWILIGHT EXPRESSWAY</div>
               </div>
             </div>
 
-            <div class="hud-stats">
-              <div class="stat-pill stat-pill--score">
+            <div class="hud-telemetry">
+              <div class="telem-cell telem-cell--score">
                 <span class="stat-lbl">SCORE</span>
                 <strong id="hud-score" class="stat-val">0</strong>
               </div>
-              <div class="stat-pill stat-pill--combo">
-                <span class="stat-lbl">COMBO</span>
-                <strong id="hud-combo" class="stat-val">x1</strong>
+              <div class="telem-divider" aria-hidden="true" />
+              <div class="telem-cell telem-cell--combo">
+                <div class="combo-head">
+                  <span class="stat-lbl">COMBO</span>
+                  <strong id="hud-combo" class="stat-val stat-val--combo">x1</strong>
+                </div>
+                <div class="combo-track" aria-hidden="true">
+                  <div id="hud-combo-fill" class="combo-fill" />
+                </div>
               </div>
-              <div class="stat-pill">
+              <div class="telem-divider" aria-hidden="true" />
+              <div class="telem-cell">
                 <span class="stat-lbl">CLOSE CALLS</span>
                 <strong id="hud-close" class="stat-val">0</strong>
               </div>
-              <div class="stat-pill">
+              <div class="telem-divider" aria-hidden="true" />
+              <div class="telem-cell">
                 <span class="stat-lbl">DISTANCE</span>
                 <strong id="hud-dist" class="stat-val">0.0 mi</strong>
               </div>
             </div>
 
             <div class="hud-buttons">
-              <button type="button" id="btn-board" class="pill-btn">
-                Leaderboard
+              <button type="button" id="btn-board" class="pill-btn pill-btn--gold">
+                Top 15
               </button>
               <button type="button" id="btn-mute" class="pill-btn" aria-pressed="false">
                 Sound On
@@ -156,24 +165,39 @@ app.get('/', (c) => {
           {/* Near-Miss / Double-Gap Callout Popup */}
           <div id="hud-callout" class="hud-callout" aria-live="polite" />
 
-          {/* Bottom Cluster: Speedometer + Nitro Gauge + Touch Controls */}
+          {/* Bottom-Left Forza-Style Tachometer + Nitro Cluster & Mobile Touch Dock */}
           <footer class="hud-bottom">
             <div class="cluster-card">
-              <div class="speed-readout">
-                <strong id="hud-mph" class="mph-num">110</strong>
-                <span class="mph-unit">MPH</span>
+              <div class="gauge-dial">
+                <svg class="gauge-svg" viewBox="0 0 120 120" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="speedGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+                      <stop offset="0%" stop-color="#38bdf8" />
+                      <stop offset="55%" stop-color="#f59e0b" />
+                      <stop offset="100%" stop-color="#f43f5e" />
+                    </linearGradient>
+                  </defs>
+                  <circle class="gauge-track" cx="60" cy="60" r="48" />
+                  <circle id="hud-speed-arc" class="gauge-arc" cx="60" cy="60" r="48" />
+                </svg>
+                <div class="gauge-center">
+                  <strong id="hud-mph" class="mph-num">112</strong>
+                  <span class="mph-unit">MPH</span>
+                  <span id="hud-gear" class="gear-pill">G4</span>
+                </div>
               </div>
+
               <div class="nitro-wrap">
                 <div class="nitro-head">
-                  <span class="nitro-lbl">NITRO BOOST · HOLD SPACE / W</span>
+                  <span class="nitro-lbl">NITROUS · SPACE / W</span>
                   <strong id="hud-nitro-pct" class="nitro-pct">100%</strong>
                 </div>
                 <div class="nitro-track" aria-hidden="true">
                   <div id="hud-nitro-fill" class="nitro-fill" />
                 </div>
                 <div class="combo-timer-row">
-                  <span>Gap cars close to stack combos &amp; refill Nitro</span>
-                  <span id="hud-multiplier-note" class="mult-note">1.0× Speed Bonus</span>
+                  <span>Razor gaps stack combo &amp; refill Nitro</span>
+                  <span id="hud-multiplier-note" class="mult-note">1.0× Pace</span>
                 </div>
               </div>
             </div>
@@ -197,31 +221,31 @@ app.get('/', (c) => {
           {/* Title / Pause / Crash Game-Over Overlay */}
           <section id="screen-overlay" class="overlay is-visible" aria-label="Game menu">
             <div class="overlay-card">
-              <p id="ov-eyebrow" class="ov-eyebrow">NIGHT MOTORWAY · 4-LANE CUT-UP</p>
+              <p id="ov-eyebrow" class="ov-eyebrow">GOLDEN-DUSK MOTORWAY · 4-LANE CUT-UP</p>
               <h1 id="ov-title" class="ov-title">
                 MOTORWAY <span>GAP</span>
               </h1>
               <p id="ov-desc" class="ov-desc">
-                Weave through fast-moving 4-lane motorway traffic at up to <strong>215 MPH</strong>.
-                Squeeze razor-close past cars &amp; lorries for{' '}
-                <strong>CLOSE CALL</strong> &amp; <strong>DOUBLE GAP</strong> combo bonuses that
-                refill your Nitro!
+                Carve through 4-lane twilight motorway traffic at up to <strong>220 MPH</strong>.
+                Thread razor-thin gaps past cars &amp; lorries for{' '}
+                <strong>CLOSE CALL</strong> &amp; <strong>DOUBLE GAP</strong> multipliers that
+                supercharge your Nitro!
               </p>
 
               <div id="ov-spec-wrap" class="spec-wrap">
-                <span class="spec-heading">Choose Your Motorway Spec</span>
+                <span class="spec-heading">Select Paint &amp; Trim Spec</span>
                 <div class="spec-row" role="group" aria-label="Car paint spec">
                   <button type="button" class="spec-chip is-active" data-car-spec="crimson">
-                    <span class="swatch swatch--crimson" /> M4 Signal Red
+                    <span class="swatch swatch--crimson" /> Rosso Corsa
                   </button>
                   <button type="button" class="spec-chip" data-car-spec="midnight">
-                    <span class="swatch swatch--midnight" /> GT3 Midnight Blue
+                    <span class="swatch swatch--midnight" /> Sapphire GT
                   </button>
                   <button type="button" class="spec-chip" data-car-spec="emerald">
-                    <span class="swatch swatch--emerald" /> RS Emerald Pine
+                    <span class="swatch swatch--emerald" /> Aston Emerald
                   </button>
                   <button type="button" class="spec-chip" data-car-spec="sunset">
-                    <span class="swatch swatch--sunset" /> SVJ Sunset Gold
+                    <span class="swatch swatch--sunset" /> Papaya Gold
                   </button>
                 </div>
               </div>
@@ -248,7 +272,7 @@ app.get('/', (c) => {
 
                 <form id="score-form" class="score-form">
                   <label for="driver-name" class="score-label">
-                    Enter your driver tag to save on the live Global Leaderboard:
+                    Lock your driver tag onto the live Global Leaderboard:
                   </label>
                   <div class="score-row">
                     <input
@@ -271,7 +295,7 @@ app.get('/', (c) => {
               </div>
 
               <div class="controls-bar">
-                <span><strong>A / D</strong> or <strong>← / →</strong> Gap Traffic</span>
+                <span><strong>A / D</strong> or <strong>← / →</strong> Smooth Steer</span>
                 <span><strong>W / ↑ / SPACE</strong> Nitro Boost</span>
                 <span><strong>S / ↓</strong> Brake</span>
               </div>
@@ -324,7 +348,7 @@ app.get('/', (c) => {
         </main>
 
         <script src="/vendor/three.min.js" defer />
-        <script src="/game.js?v=3" defer />
+        <script src="/game.js?v=4" defer />
       </body>
     </html>
   );

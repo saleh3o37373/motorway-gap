@@ -1,6 +1,7 @@
-// MOTORWAY GAP — 3D High-Speed 4-Lane Motorway Cut-Up & Close-Call Arcade
-// Low 3rd-person chase cam, dynamic FOV speed warp, guaranteed-passable multi-vehicle traffic,
-// Close Call / Razor Gap / Double Gap combo physics, Nitro Boost, Web Audio & Live D1 Leaderboard
+// MOTORWAY GAP — Ultra-Smooth 3D High-Speed Twilight Motorway Cut-Up Arcade
+// Continuous frame-rate-independent smooth steering & motion, PMREM twilight reflections,
+// sculpted widebody supercar & realistic multi-part UK motorway traffic, Close Call / Double Gap
+// combos, dynamic FOV warp, SVG tachometer + gear shifts, Web Audio & Live Cloudflare D1 Leaderboard
 (() => {
   const mount = document.getElementById('stage-mount');
   if (!mount || typeof window.THREE === 'undefined') return;
@@ -12,13 +13,17 @@
   // HUD DOM elements
   const scoreEl = document.getElementById('hud-score');
   const comboEl = document.getElementById('hud-combo');
+  const comboFillEl = document.getElementById('hud-combo-fill');
   const closeEl = document.getElementById('hud-close');
   const distEl = document.getElementById('hud-dist');
   const mphEl = document.getElementById('hud-mph');
+  const gearEl = document.getElementById('hud-gear');
+  const speedArcEl = document.getElementById('hud-speed-arc');
   const nitroPctEl = document.getElementById('hud-nitro-pct');
   const nitroFillEl = document.getElementById('hud-nitro-fill');
   const multNoteEl = document.getElementById('hud-multiplier-note');
   const calloutEl = document.getElementById('hud-callout');
+  const speedVignetteEl = document.getElementById('speed-vignette');
 
   const btnPlay = document.getElementById('btn-play');
   const btnPause = document.getElementById('btn-pause');
@@ -51,12 +56,12 @@
   const lbMetaEl = document.getElementById('lb-meta');
   const lbBodyEl = document.getElementById('lb-body');
 
-  // Player Car Specs
+  // Luxury Metallic Paint & Forged Rim Specs
   const CAR_SPECS = {
-    crimson: { body: 0xdc2626, trim: 0x111827, accent: 0xf87171 },
-    midnight: { body: 0x1d4ed8, trim: 0x0f172a, accent: 0x38bdf8 },
-    emerald: { body: 0x059669, trim: 0x0f172a, accent: 0x34d399 },
-    sunset: { body: 0xd97706, trim: 0x18181b, accent: 0xfbbf24 },
+    crimson: { body: 0xe11d48, trim: 0x111521, rim: 0xe2e8f0, caliper: 0xfacc15 },
+    midnight: { body: 0x2563eb, trim: 0x0f172a, rim: 0xf1f5f9, caliper: 0x38bdf8 },
+    emerald: { body: 0x047857, trim: 0x0f172a, rim: 0xfcd34d, caliper: 0xf59e0b },
+    sunset: { body: 0xf97316, trim: 0x14141c, rim: 0xd4d4d8, caliper: 0xef4444 },
   };
   let selectedSpec = 'crimson';
 
@@ -70,11 +75,13 @@
   }
 
   // =========================================================================
-  // SYNTHESIZED WEB AUDIO (Live Engine Pitch + Doppler Near-Miss Whoosh + Crash)
+  // SYNTHESIZED WEB AUDIO (Multi-Harmonic V8/I6 Engine + Doppler Whoosh + Crash)
   // =========================================================================
   let audioCtx = null;
   let engineOsc = null;
   let engineOsc2 = null;
+  let engineSub = null;
+  let engineFilter = null;
   let engineGain = null;
   let muted = false;
 
@@ -90,41 +97,57 @@
     if (audioCtx && !engineOsc) {
       engineOsc = audioCtx.createOscillator();
       engineOsc2 = audioCtx.createOscillator();
-      const filter = audioCtx.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.value = 340;
+      engineSub = audioCtx.createOscillator();
+      engineFilter = audioCtx.createBiquadFilter();
+      engineFilter.type = 'lowpass';
+      engineFilter.frequency.value = 420;
+      engineFilter.Q.value = 1.6;
       engineGain = audioCtx.createGain();
       engineGain.gain.value = 0.0001;
 
       engineOsc.type = 'sawtooth';
       engineOsc2.type = 'triangle';
+      engineSub.type = 'sine';
       engineOsc.frequency.value = 72;
       engineOsc2.frequency.value = 144;
+      engineSub.frequency.value = 36;
 
-      engineOsc.connect(filter);
-      engineOsc2.connect(filter);
-      filter.connect(engineGain);
+      engineOsc.connect(engineFilter);
+      engineOsc2.connect(engineFilter);
+      engineSub.connect(engineFilter);
+      engineFilter.connect(engineGain);
       engineGain.connect(audioCtx.destination);
       engineOsc.start();
       engineOsc2.start();
+      engineSub.start();
     }
     return audioCtx;
   };
 
+  const getGearAndRpm = (mph) => {
+    if (mph < 92) return { gear: 3, rpm: 0.48 + ((mph - 70) / 22) * 0.45 };
+    if (mph < 126) return { gear: 4, rpm: 0.46 + ((mph - 92) / 34) * 0.48 };
+    if (mph < 168) return { gear: 5, rpm: 0.48 + ((mph - 126) / 42) * 0.48 };
+    return { gear: 6, rpm: Math.min(1, 0.54 + ((mph - 168) / 56) * 0.46) };
+  };
+
   const updateEngineAudio = (mph, boosting, active) => {
-    if (!audioCtx || !engineOsc || !engineOsc2 || !engineGain) return;
+    if (!audioCtx || !engineOsc || !engineOsc2 || !engineSub || !engineFilter || !engineGain) return;
     const now = audioCtx.currentTime;
     if (!active || muted) {
       engineGain.gain.setTargetAtTime(0.0001, now, 0.08);
       return;
     }
-    const baseFreq = 58 + (mph - 75) * 0.78 + (boosting ? 26 : 0);
-    engineOsc.frequency.setTargetAtTime(Math.max(46, baseFreq), now, 0.05);
-    engineOsc2.frequency.setTargetAtTime(Math.max(92, baseFreq * 2.01), now, 0.05);
-    engineGain.gain.setTargetAtTime(boosting ? 0.055 : 0.036, now, 0.06);
+    const { rpm } = getGearAndRpm(mph);
+    const baseFreq = 52 + rpm * 88 + (boosting ? 22 : 0);
+    engineOsc.frequency.setTargetAtTime(Math.max(44, baseFreq), now, 0.045);
+    engineOsc2.frequency.setTargetAtTime(Math.max(88, baseFreq * 1.995), now, 0.045);
+    engineSub.frequency.setTargetAtTime(Math.max(24, baseFreq * 0.5), now, 0.045);
+    engineFilter.frequency.setTargetAtTime(boosting ? 920 : 380 + rpm * 300, now, 0.06);
+    engineGain.gain.setTargetAtTime(boosting ? 0.052 : 0.034, now, 0.06);
   };
 
-  const playTone = (freq, dur, type = 'triangle', vol = 0.12, endFreq = null, delay = 0) => {
+  const playTone = (freq, dur, type = 'triangle', vol = 0.11, endFreq = null, delay = 0) => {
     const ctx = ensureAudio();
     if (!ctx) return;
     const t = ctx.currentTime + delay;
@@ -134,7 +157,7 @@
     osc.frequency.setValueAtTime(freq, t);
     if (endFreq) osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t + dur);
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(vol, t + 0.01);
+    g.gain.linearRampToValueAtTime(vol, t + 0.012);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     osc.connect(g);
     g.connect(ctx.destination);
@@ -142,7 +165,7 @@
     osc.stop(t + dur + 0.02);
   };
 
-  const playWhoosh = (dur = 0.22, vol = 0.16, startFreq = 1800, endFreq = 320) => {
+  const playWhoosh = (dur = 0.24, vol = 0.18, startFreq = 2100, endFreq = 280) => {
     const ctx = ensureAudio();
     if (!ctx) return;
     const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
@@ -159,7 +182,7 @@
     const now = ctx.currentTime;
     filter.frequency.setValueAtTime(startFreq, now);
     filter.frequency.exponentialRampToValueAtTime(endFreq, now + dur);
-    filter.Q.value = 1.4;
+    filter.Q.value = 1.6;
     const g = ctx.createGain();
     g.gain.value = vol;
     src.connect(filter);
@@ -169,25 +192,25 @@
   };
 
   const sfxCloseCall = (comboCount, isDouble, isRazor) => {
-    playWhoosh(0.22, isDouble ? 0.22 : 0.16, 2200, 300);
-    const pitch = 440 * Math.pow(1.07, Math.min(comboCount, 12));
-    playTone(pitch, 0.15, 'triangle', 0.11, pitch * 1.15);
+    playWhoosh(0.24, isDouble ? 0.24 : 0.17, 2500, 260);
+    const pitch = 460 * Math.pow(1.065, Math.min(comboCount, 12));
+    playTone(pitch, 0.15, 'triangle', 0.1, pitch * 1.15);
     if (isRazor || isDouble) {
       playTone(pitch * 1.25, 0.18, 'sine', 0.11, pitch * 1.5, 0.04);
     }
     if (isDouble) {
-      playTone(pitch * 1.5, 0.24, 'triangle', 0.12, pitch * 2.0, 0.08);
+      playTone(pitch * 1.5, 0.25, 'triangle', 0.12, pitch * 2.0, 0.08);
     }
   };
 
   const sfxCrash = () => {
-    playWhoosh(0.45, 0.34, 900, 120);
-    playTone(135, 0.38, 'sawtooth', 0.2, 34);
-    playTone(95, 0.32, 'square', 0.12, 28, 0.03);
+    playWhoosh(0.48, 0.36, 950, 110);
+    playTone(130, 0.4, 'sawtooth', 0.2, 30);
+    playTone(88, 0.34, 'square', 0.12, 24, 0.03);
   };
 
   // =========================================================================
-  // THREE.JS SCENE, NIGHT/DUSK MOTORWAY SKY, LIGHTING & BLOOM
+  // THREE.JS SCENE, PMREM TWILIGHT REFLECTIONS, GOLDEN-DUSK SKY & LIGHTING
   // =========================================================================
   let renderer;
   try {
@@ -202,202 +225,380 @@
 
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMappingExposure = 1.18;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.domElement.className = 'game-canvas';
   mount.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x0b1022);
-  scene.fog = new THREE.FogExp2(0x0b1022, 0.0062);
+  // Rich twilight violet-indigo atmosphere instead of flat navy
+  scene.background = new THREE.Color(0x131126);
+  scene.fog = new THREE.FogExp2(0x191430, 0.0049);
 
-  // Low aggressive 3rd-person chase cam looking down the motorway!
-  const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.15, 290);
-  camera.position.set(0, 2.7, 7.0);
-  camera.lookAt(0, 1.1, -35);
+  // Build procedural PMREM Twilight Environment Map so metallic cars & wet tarmac gleam!
+  try {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envScene = new THREE.Scene();
+    const envGeo = new THREE.SphereGeometry(20, 24, 16);
+    const envCanvas = document.createElement('canvas');
+    envCanvas.width = 256;
+    envCanvas.height = 128;
+    const ectx = envCanvas.getContext('2d');
+    const eg = ectx.createLinearGradient(0, 0, 0, 128);
+    eg.addColorStop(0.0, '#100c24');
+    eg.addColorStop(0.32, '#2d1c52');
+    eg.addColorStop(0.52, '#a83c63');
+    eg.addColorStop(0.64, '#f59e0b');
+    eg.addColorStop(0.72, '#fef08a');
+    eg.addColorStop(0.82, '#1f2338');
+    eg.addColorStop(1.0, '#090b14');
+    ectx.fillStyle = eg;
+    ectx.fillRect(0, 0, 256, 128);
+    // Overhead cool cyan & warm sodium streetlamp strips for crisp car-roof reflections
+    ectx.fillStyle = 'rgba(255, 232, 180, 0.85)';
+    for (let x = 16; x < 256; x += 48) {
+      ectx.fillRect(x, 36, 14, 6);
+    }
+    ectx.fillStyle = 'rgba(56, 189, 248, 0.55)';
+    for (let x = 36; x < 256; x += 64) {
+      ectx.fillRect(x, 48, 12, 4);
+    }
+    const envTex = new THREE.CanvasTexture(envCanvas);
+    envTex.colorSpace = THREE.SRGBColorSpace;
+    const envSphere = new THREE.Mesh(
+      envGeo,
+      new THREE.MeshBasicMaterial({ map: envTex, side: THREE.BackSide })
+    );
+    envScene.add(envSphere);
+    scene.environment = pmrem.fromScene(envScene, 0.04).texture;
+    pmrem.dispose();
+  } catch {
+    // fallback safely if PMREM unavailable
+  }
 
-  const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x1e1b2e, 1.05);
+  // Low aggressive 3rd-person chase cam looking smoothly down the twilight motorway
+  const camera = new THREE.PerspectiveCamera(58, 16 / 9, 0.15, 340);
+  camera.position.set(0, 3.05, 7.6);
+  camera.lookAt(0, 0.85, -34);
+
+  const hemiLight = new THREE.HemisphereLight(0xa5b4fc, 0x2e1a36, 1.15);
   scene.add(hemiLight);
 
-  const moonSun = new THREE.DirectionalLight(0xffe7c7, 2.0);
-  moonSun.position.set(16, 36, 18);
-  moonSun.castShadow = true;
-  moonSun.shadow.mapSize.set(1024, 1024);
-  moonSun.shadow.camera.left = -22;
-  moonSun.shadow.camera.right = 22;
-  moonSun.shadow.camera.top = 28;
-  moonSun.shadow.camera.bottom = -45;
-  scene.add(moonSun);
+  // Warm sunset rim light from ahead + crisp cool key fill from above
+  const sunsetKey = new THREE.DirectionalLight(0xffb870, 2.3);
+  sunsetKey.position.set(14, 24, -42);
+  sunsetKey.castShadow = true;
+  sunsetKey.shadow.mapSize.set(1024, 1024);
+  sunsetKey.shadow.camera.left = -22;
+  sunsetKey.shadow.camera.right = 22;
+  sunsetKey.shadow.camera.top = 30;
+  sunsetKey.shadow.camera.bottom = -48;
+  scene.add(sunsetKey);
 
-  // Subtle horizon sunset glow backdrop plane far down the motorway
+  const rimFill = new THREE.DirectionalLight(0x7dd3fc, 0.95);
+  rimFill.position.set(-18, 28, 22);
+  scene.add(rimFill);
+
+  // Breathtaking Golden-Dusk → Neon-Violet Sky Backdrop with Low Sunset Sun & Starfield
   const createSkyBackdrop = () => {
     const c = document.createElement('canvas');
-    c.width = 512;
-    c.height = 256;
+    c.width = 1024;
+    c.height = 512;
     const ctx = c.getContext('2d');
-    const g = ctx.createLinearGradient(0, 0, 0, 256);
-    g.addColorStop(0, '#070b18');
-    g.addColorStop(0.58, '#151c38');
-    g.addColorStop(0.84, '#43203d');
-    g.addColorStop(1, '#c2410c');
+    const g = ctx.createLinearGradient(0, 0, 0, 512);
+    g.addColorStop(0.0, '#09091a');
+    g.addColorStop(0.32, '#1a153a');
+    g.addColorStop(0.58, '#3b1d5a');
+    g.addColorStop(0.76, '#8b2955');
+    g.addColorStop(0.89, '#e86832');
+    g.addColorStop(0.97, '#fbbf24');
+    g.addColorStop(1.0, '#fef08a');
     ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 512, 256);
+    ctx.fillRect(0, 0, 1024, 512);
+
+    // Subtle twilight stars near the upper zenith
+    for (let i = 0; i < 140; i += 1) {
+      const sx = Math.random() * 1024;
+      const sy = Math.random() * 210;
+      const a = 0.15 + Math.random() * 0.55;
+      ctx.fillStyle = `rgba(226, 232, 240, ${a.toFixed(2)})`;
+      ctx.fillRect(sx, sy, 2, 2);
+    }
+
+    // Glowing low sunset sun & warm atmospheric halo directly down the motorway!
+    const sunX = 512;
+    const sunY = 468;
+    const halo = ctx.createRadialGradient(sunX, sunY, 12, sunX, sunY, 220);
+    halo.addColorStop(0, 'rgba(255, 251, 214, 0.96)');
+    halo.addColorStop(0.22, 'rgba(251, 191, 36, 0.7)');
+    halo.addColorStop(0.55, 'rgba(244, 63, 94, 0.28)');
+    halo.addColorStop(1, 'rgba(244, 63, 94, 0)');
+    ctx.fillStyle = halo;
+    ctx.fillRect(sunX - 240, sunY - 240, 480, 300);
+
+    // Soft distant twilight clouds catching sunset coral highlights
+    ctx.fillStyle = 'rgba(251, 146, 60, 0.14)';
+    [
+      [180, 345, 220, 18],
+      [760, 330, 260, 22],
+      [480, 300, 300, 16],
+      [290, 380, 190, 14],
+      [690, 385, 210, 15],
+    ].forEach(([cx, cy, rw, rh]) => {
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rw, rh, 0, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     return tex;
   };
   const skyPlane = new THREE.Mesh(
-    new THREE.PlaneGeometry(420, 135),
+    new THREE.PlaneGeometry(540, 180),
     new THREE.MeshBasicMaterial({ map: createSkyBackdrop(), fog: false, depthWrite: false })
   );
-  skyPlane.position.set(0, 54, -245);
+  skyPlane.position.set(0, 74, -295);
   scene.add(skyPlane);
 
-  let composer = null;
-  let bloomPass = null;
-  const setupComposer = (w, h) => {
-    if (THREE.EffectComposer && THREE.RenderPass && THREE.UnrealBloomPass && THREE.OutputPass) {
-      composer = new THREE.EffectComposer(renderer);
-      composer.addPass(new THREE.RenderPass(scene, camera));
-      bloomPass = new THREE.UnrealBloomPass(new THREE.Vector2(w, h), 0.28, 0.42, 0.8);
-      composer.addPass(bloomPass);
-      composer.addPass(new THREE.OutputPass());
-    }
-  };
-
   // =========================================================================
-  // ENDLESS 4-LANE UK MOTORWAY (Road, Guardrails, Streetlights, Gantries)
+  // ENDLESS 4-LANE UK MOTORWAY (Wet Reflective Asphalt, Guardrails, Streetlights, Gantries)
   // =========================================================================
-  const LANE_CENTERS = [-5.1, -1.7, 1.7, 5.1]; // 4 generous motorway lanes (width 3.4 each)
-  const ROAD_WIDTH = 14.8;
-  const ROAD_HALF_DRIVE = 6.35; // player steer limit inside guardrails
+  const LANE_CENTERS = [-5.1, -1.7, 1.7, 5.1];
+  const ROAD_WIDTH = 15.2;
+  const ROAD_HALF_DRIVE = 6.35;
 
-  const createRoadTexture = () => {
+  const createRoadTextures = () => {
     const c = document.createElement('canvas');
-    c.width = 512;
-    c.height = 512;
+    c.width = 1024;
+    c.height = 1024;
     const ctx = c.getContext('2d');
 
-    // Deep dark wet motorway tarmac
-    ctx.fillStyle = '#181e2c';
-    ctx.fillRect(0, 0, 512, 512);
+    // Deep slate wet-sheen motorway tarmac
+    ctx.fillStyle = '#181c2b';
+    ctx.fillRect(0, 0, 1024, 1024);
 
-    // Fine asphalt grain
-    for (let i = 0; i < 1600; i += 1) {
-      const gx = Math.random() * 512;
-      const gy = Math.random() * 512;
-      ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.08)';
-      ctx.fillRect(gx, gy, 2, 4);
-    }
-
-    // Hard shoulder solid lines (amber right, crisp white left)
-    ctx.fillStyle = '#f59e0b';
-    ctx.fillRect(14, 0, 7, 512);
-    ctx.fillStyle = '#e2e8f0';
-    ctx.fillRect(491, 0, 7, 512);
-
-    // 3 dashed white lane dividers separating the 4 lanes
-    ctx.fillStyle = '#f8fafc';
-    const divXs = [135, 256, 377];
-    divXs.forEach((dx) => {
-      for (let y = 24; y < 512; y += 128) {
-        ctx.fillRect(dx - 3, y, 6, 56);
-      }
-      // Subtle reflective cat's-eye studs
-      ctx.fillStyle = '#fbbf24';
-      for (let y = 96; y < 512; y += 128) {
-        ctx.fillRect(dx - 2, y, 4, 6);
-      }
-      ctx.fillStyle = '#f8fafc';
+    // Subtle worn dark tire tracks down each of the 4 lanes
+    [152, 392, 632, 872].forEach((lx) => {
+      const tg = ctx.createLinearGradient(lx - 85, 0, lx + 85, 0);
+      tg.addColorStop(0, 'rgba(0,0,0,0)');
+      tg.addColorStop(0.28, 'rgba(7, 9, 18, 0.34)');
+      tg.addColorStop(0.5, 'rgba(255,255,255,0.03)');
+      tg.addColorStop(0.72, 'rgba(7, 9, 18, 0.34)');
+      tg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = tg;
+      ctx.fillRect(lx - 85, 0, 170, 1024);
     });
 
-    const tex = new THREE.CanvasTexture(c);
-    tex.wrapS = THREE.RepeatWrapping;
-    tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(1, 22);
-    tex.anisotropy = 8;
-    tex.colorSpace = THREE.SRGBColorSpace;
-    return tex;
+    // High-res asphalt micro-grain
+    for (let i = 0; i < 4200; i += 1) {
+      const gx = Math.random() * 1024;
+      const gy = Math.random() * 1024;
+      ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.09)';
+      ctx.fillRect(gx, gy, 2, 5);
+    }
+
+    // Warm streetlight glow pools along both edges of the tarmac
+    const leftGlow = ctx.createRadialGradient(70, 512, 10, 70, 512, 220);
+    leftGlow.addColorStop(0, 'rgba(251, 191, 36, 0.14)');
+    leftGlow.addColorStop(1, 'rgba(251, 191, 36, 0)');
+    ctx.fillStyle = leftGlow;
+    ctx.fillRect(0, 260, 290, 504);
+
+    const rightGlow = ctx.createRadialGradient(954, 512, 10, 954, 512, 220);
+    rightGlow.addColorStop(0, 'rgba(251, 191, 36, 0.14)');
+    rightGlow.addColorStop(1, 'rgba(251, 191, 36, 0)');
+    ctx.fillStyle = rightGlow;
+    ctx.fillRect(734, 260, 290, 504);
+
+    // Hard shoulder rumble strips & crisp edge lines (amber left central reservation, crisp white right)
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillRect(28, 0, 12, 1024);
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(984, 0, 12, 1024);
+
+    // 3 dashed white UK motorway lane dividers + bright glowing cat's-eye studs
+    const divXs = [272, 512, 752];
+    divXs.forEach((dx) => {
+      ctx.fillStyle = '#f1f5f9';
+      for (let y = 40; y < 1024; y += 256) {
+        ctx.fillRect(dx - 5, y, 10, 114);
+      }
+      for (let y = 192; y < 1024; y += 256) {
+        ctx.fillStyle = 'rgba(251, 191, 36, 0.45)';
+        ctx.fillRect(dx - 9, y - 4, 18, 18);
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(dx - 4, y, 8, 10);
+      }
+    });
+
+    const colorTex = new THREE.CanvasTexture(c);
+    colorTex.wrapS = THREE.RepeatWrapping;
+    colorTex.wrapT = THREE.RepeatWrapping;
+    colorTex.repeat.set(1, 18);
+    colorTex.anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy());
+    colorTex.colorSpace = THREE.SRGBColorSpace;
+
+    // Roughness map so tire tracks and damp patches catch realistic specular sheen
+    const rc = document.createElement('canvas');
+    rc.width = 256;
+    rc.height = 256;
+    const rctx = rc.getContext('2d');
+    rctx.fillStyle = '#5c5c5c';
+    rctx.fillRect(0, 0, 256, 256);
+    [38, 98, 158, 218].forEach((lx) => {
+      rctx.fillStyle = '#343434';
+      rctx.fillRect(lx - 14, 0, 28, 256);
+    });
+    for (let i = 0; i < 600; i += 1) {
+      rctx.fillStyle = Math.random() > 0.5 ? '#484848' : '#727272';
+      rctx.fillRect(Math.random() * 256, Math.random() * 256, 3, 6);
+    }
+    const roughTex = new THREE.CanvasTexture(rc);
+    roughTex.wrapS = THREE.RepeatWrapping;
+    roughTex.wrapT = THREE.RepeatWrapping;
+    roughTex.repeat.set(1, 18);
+
+    return { colorTex, roughTex };
   };
 
-  const roadTex = createRoadTexture();
+  const { colorTex: roadTex, roughTex: roadRoughTex } = createRoadTextures();
   const roadMat = new THREE.MeshStandardMaterial({
     map: roadTex,
-    roughness: 0.58,
-    metalness: 0.14,
+    roughnessMap: roadRoughTex,
+    roughness: 0.44,
+    metalness: 0.24,
   });
-  const roadMesh = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_WIDTH, 320), roadMat);
+  const roadMesh = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_WIDTH, 360), roadMat);
   roadMesh.rotation.x = -Math.PI / 2;
-  roadMesh.position.set(0, 0, -135);
+  roadMesh.position.set(0, 0, -155);
   roadMesh.receiveShadow = true;
   scene.add(roadMesh);
 
-  // Dark verge / embankment ground flanking the motorway
-  const groundMat = new THREE.MeshStandardMaterial({ color: 0x0b1220, roughness: 0.95 });
-  const groundMesh = new THREE.Mesh(new THREE.PlaneGeometry(240, 320), groundMat);
+  // Dark embankment flanking the motorway
+  const groundMat = new THREE.MeshStandardMaterial({ color: 0x0e0d1d, roughness: 0.94 });
+  const groundMesh = new THREE.Mesh(new THREE.PlaneGeometry(300, 360), groundMat);
   groundMesh.rotation.x = -Math.PI / 2;
-  groundMesh.position.set(0, -0.06, -135);
+  groundMesh.position.set(0, -0.06, -155);
   scene.add(groundMesh);
 
-  // Continuous Armco steel guardrails on both shoulders
+  // Double-rail sculpted metallic Armco barriers + roadside concrete curb
   const railMat = new THREE.MeshStandardMaterial({
-    color: 0x94a3b8,
-    roughness: 0.38,
-    metalness: 0.82,
+    color: 0xcbd5e1,
+    roughness: 0.28,
+    metalness: 0.88,
   });
-  [-7.7, 7.7].forEach((rx) => {
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.52, 320), railMat);
-    rail.position.set(rx, 0.52, -135);
-    scene.add(rail);
+  const curbMat = new THREE.MeshStandardMaterial({ color: 0x26293d, roughness: 0.78 });
+  [-7.95, 7.95].forEach((rx) => {
+    const upperRail = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.28, 360), railMat);
+    upperRail.position.set(rx, 0.72, -155);
+    scene.add(upperRail);
+
+    const lowerRail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, 360), railMat);
+    lowerRail.position.set(rx, 0.36, -155);
+    scene.add(lowerRail);
+
+    const curb = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.16, 360), curbMat);
+    curb.position.set(rx + Math.sign(rx) * 0.25, 0.05, -155);
+    scene.add(curb);
   });
 
-  // Scrolling Streetlight Poles + Roadside Silhouettes (recycled endlessly!)
-  const poleMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.75, roughness: 0.35 });
-  const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffe4b5 });
+  // Soft glowing radial sprite texture for lamp halos & brake glow
+  const createGlowSpriteTex = (innerHex, outerRgba) => {
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+    const g = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+    g.addColorStop(0, innerHex);
+    g.addColorStop(0.35, outerRgba);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 128, 128);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  };
+  const lampHaloMat = new THREE.SpriteMaterial({
+    map: createGlowSpriteTex('#fff7d6', 'rgba(251, 191, 36, 0.42)'),
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+
+  // Scrolling Streetlights + Guardrail Reflector Posts
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.82, roughness: 0.3 });
+  const bulbMat = new THREE.MeshBasicMaterial({ color: 0xfffbeb });
+  const refRedMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e });
+  const refAmberMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
   const lampPairs = [];
-  const LAMP_SPACING = 26;
-  const LAMP_COUNT = 12;
+  const LAMP_SPACING = 24;
+  const LAMP_COUNT = 14;
 
   for (let i = 0; i < LAMP_COUNT; i += 1) {
     const grp = new THREE.Group();
-    [-8.6, 8.6].forEach((lx) => {
+    [-8.9, 8.9].forEach((lx) => {
       const side = Math.sign(lx);
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.15, 8.8, 8), poleMat);
-      pole.position.set(lx, 4.4, 0);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.16, 9.2, 8), poleMat);
+      pole.position.set(lx, 4.6, 0);
       grp.add(pole);
 
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.14, 0.14), poleMat);
-      arm.position.set(lx - side * 1.05, 8.7, 0);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.13, 0.13), poleMat);
+      arm.position.set(lx - side * 1.25, 9.15, 0);
       grp.add(arm);
 
-      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.12, 0.36), bulbMat);
-      lamp.position.set(lx - side * 1.9, 8.58, 0);
+      const fixture = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.15, 0.42), poleMat);
+      fixture.position.set(lx - side * 2.35, 9.12, 0);
+      grp.add(fixture);
+
+      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.09, 0.32), bulbMat);
+      lamp.position.set(lx - side * 2.35, 9.02, 0);
       grp.add(lamp);
+
+      const halo = new THREE.Sprite(lampHaloMat);
+      halo.position.set(lx - side * 2.35, 8.85, 0);
+      halo.scale.set(4.8, 4.8, 1);
+      grp.add(halo);
+
+      // Guardrail reflector bollard midway between posts
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.95, 0.14), poleMat);
+      post.position.set(side * 7.82, 0.48, 0);
+      grp.add(post);
+
+      const reflector = new THREE.Mesh(
+        new THREE.BoxGeometry(0.16, 0.22, 0.12),
+        side < 0 ? refAmberMat : refRedMat
+      );
+      reflector.position.set(side * 7.72, 0.72, 0.08);
+      grp.add(reflector);
     });
-    grp.position.z = 20 - i * LAMP_SPACING;
+    grp.position.z = 22 - i * LAMP_SPACING;
     scene.add(grp);
     lampPairs.push(grp);
   }
 
-  // Overhead UK Motorway Blue Gantries (recycled endlessly!)
+  // Detailed Trussed UK Motorway Gantries
   const createGantrySignTexture = (textTop, textBottom) => {
     const c = document.createElement('canvas');
-    c.width = 512;
-    c.height = 128;
+    c.width = 1024;
+    c.height = 256;
     const ctx = c.getContext('2d');
-    ctx.fillStyle = '#0c4a8c';
-    ctx.fillRect(0, 0, 512, 128);
+    const bg = ctx.createLinearGradient(0, 0, 0, 256);
+    bg.addColorStop(0, '#0f56a3');
+    bg.addColorStop(1, '#083a73');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, 1024, 256);
     ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 6;
-    ctx.strokeRect(6, 6, 500, 116);
+    ctx.lineWidth = 12;
+    ctx.strokeRect(12, 12, 1000, 232);
     ctx.fillStyle = '#ffffff';
-    ctx.font = '800 34px sans-serif';
+    ctx.font = '900 66px system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(textTop, 256, 52);
-    ctx.fillStyle = '#fbbf24';
-    ctx.font = '700 24px sans-serif';
-    ctx.fillText(textBottom, 256, 94);
+    ctx.fillText(textTop, 512, 108);
+    ctx.fillStyle = '#fcd34d';
+    ctx.font = '800 44px system-ui, sans-serif';
+    ctx.fillText(textBottom, 512, 186);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     return tex;
@@ -405,54 +606,68 @@
 
   const gantrySpecs = [
     ['M1 NORTH  ·  LEEDS  ·  YORK', '4 LANES OPEN  ·  GAP TRAFFIC'],
-    ['M62 WEST  ·  MANCHESTER', 'CLOSE CALLS REFILL NITRO'],
-    ['A1(M) EXPRESS  ·  LONDON', 'STAY SHARP  ·  200+ MPH'],
+    ['M62 WEST  ·  MANCHESTER', 'CLOSE CALLS REFILL NITROUS'],
+    ['A1(M) EXPRESS  ·  LONDON', 'STAY SHARP  ·  220 MPH LIMIT'],
   ];
   const gantries = [];
   const gantryGreenMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
 
   gantrySpecs.forEach(([topTxt, botTxt], idx) => {
     const g = new THREE.Group();
-    [-8.8, 8.8].forEach((gx) => {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.45, 7.6, 0.45), poleMat);
-      leg.position.set(gx, 3.8, 0);
-      g.add(leg);
+    [-9.1, 9.1].forEach((gx) => {
+      const leg1 = new THREE.Mesh(new THREE.BoxGeometry(0.36, 8.2, 0.36), poleMat);
+      leg1.position.set(gx, 4.1, -0.35);
+      g.add(leg1);
+      const leg2 = new THREE.Mesh(new THREE.BoxGeometry(0.36, 8.2, 0.36), poleMat);
+      leg2.position.set(gx, 4.1, 0.35);
+      g.add(leg2);
     });
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(18.2, 0.55, 0.55), poleMat);
-    beam.position.set(0, 7.45, 0);
-    g.add(beam);
+    const topBeam = new THREE.Mesh(new THREE.BoxGeometry(18.8, 0.36, 0.8), poleMat);
+    topBeam.position.set(0, 8.25, 0);
+    g.add(topBeam);
+    const lowBeam = new THREE.Mesh(new THREE.BoxGeometry(18.8, 0.32, 0.8), poleMat);
+    lowBeam.position.set(0, 6.75, 0);
+    g.add(lowBeam);
 
     const signMat = new THREE.MeshBasicMaterial({ map: createGantrySignTexture(topTxt, botTxt) });
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(11.4, 2.7), signMat);
-    sign.position.set(0, 7.45, 0.34);
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(11.6, 2.8), signMat);
+    sign.position.set(0, 7.65, 0.44);
     g.add(sign);
 
-    // 4 green lane-open indicator dots under the gantry
     LANE_CENTERS.forEach((lx) => {
-      const dot = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.32, 0.14), gantryGreenMat);
-      dot.position.set(lx, 5.75, 0.25);
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.56, 0.24), poleMat);
+      box.position.set(lx, 6.1, 0.36);
+      g.add(box);
+      const dot = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.32, 0.08), gantryGreenMat);
+      dot.position.set(lx, 6.1, 0.5);
       g.add(dot);
     });
 
-    g.position.z = -55 - idx * 96;
+    g.position.z = -58 - idx * 102;
     scene.add(g);
     gantries.push(g);
   });
 
-  // Distant Night Skyline Silhouettes with Lit City Windows flanking the motorway
-  const createBuildingTexture = () => {
+  // Layered Illuminated Twilight City Skyline (Gold, Ice Cyan & Rose Windows + Rooftop Beacons)
+  const createBuildingTexture = (paletteShift) => {
     const c = document.createElement('canvas');
     c.width = 128;
     c.height = 256;
     const ctx = c.getContext('2d');
-    ctx.fillStyle = '#0d1426';
+    ctx.fillStyle = paletteShift === 0 ? '#111124' : '#16132b';
     ctx.fillRect(0, 0, 128, 256);
-    for (let y = 12; y < 244; y += 14) {
-      for (let x = 10; x < 118; x += 16) {
-        const r = Math.random();
-        if (r > 0.64) {
-          ctx.fillStyle = r > 0.88 ? 'rgba(56, 189, 248, 0.55)' : 'rgba(251, 191, 36, 0.42)';
-          ctx.fillRect(x, y, 8, 6);
+    for (let y = 12; y < 244; y += 12) {
+      const floorLit = Math.random() > 0.22;
+      for (let x = 8; x < 120; x += 14) {
+        if (floorLit && Math.random() > 0.45) {
+          const r = Math.random();
+          ctx.fillStyle =
+            r > 0.82
+              ? 'rgba(56, 189, 248, 0.72)'
+              : r > 0.7
+                ? 'rgba(244, 114, 182, 0.55)'
+                : 'rgba(253, 224, 71, 0.58)';
+          ctx.fillRect(x, y, 8, 5);
         }
       }
     }
@@ -460,29 +675,46 @@
     tex.colorSpace = THREE.SRGBColorSpace;
     return tex;
   };
-  const buildingTex = createBuildingTexture();
-  const buildingMat = new THREE.MeshStandardMaterial({
-    color: 0x151e36,
-    map: buildingTex,
-    emissive: 0xffffff,
-    emissiveMap: buildingTex,
-    emissiveIntensity: 0.42,
-    roughness: 0.78,
-  });
+  const bTexA = createBuildingTexture(0);
+  const bTexB = createBuildingTexture(1);
+  const bMats = [bTexA, bTexB].map(
+    (tex) =>
+      new THREE.MeshStandardMaterial({
+        color: 0x1b1936,
+        map: tex,
+        emissive: 0xffffff,
+        emissiveMap: tex,
+        emissiveIntensity: 0.52,
+        roughness: 0.72,
+      })
+  );
+  const beaconMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e });
   const buildings = [];
-  for (let i = 0; i < 28; i += 1) {
+  for (let i = 0; i < 32; i += 1) {
     const side = i % 2 === 0 ? -1 : 1;
-    const h = 10 + (i % 6) * 7;
-    const w = 5 + (i % 4) * 3;
-    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, 8 + (i % 3) * 4), buildingMat);
-    b.position.set(side * (20 + (i % 5) * 7), h * 0.5 - 0.5, 10 - i * 11);
-    scene.add(b);
-    buildings.push(b);
+    const h = 14 + (i % 7) * 8;
+    const w = 6 + (i % 4) * 3.2;
+    const d = 8 + (i % 3) * 4.5;
+    const grp = new THREE.Group();
+    const tower = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), bMats[i % 2]);
+    tower.position.y = h * 0.5 - 0.5;
+    grp.add(tower);
+    if (h > 36) {
+      const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.14, 4.5, 6), poleMat);
+      spire.position.y = h + 1.6;
+      grp.add(spire);
+      const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 8), beaconMat);
+      beacon.position.y = h + 3.9;
+      grp.add(beacon);
+    }
+    grp.position.set(side * (21 + (i % 5) * 7.5), 0, 12 - i * 10.5);
+    scene.add(grp);
+    buildings.push(grp);
   }
 
-  // 3D Wind Speed Streaks (appear at high MPH / Nitro!)
-  const STREAK_COUNT = 55;
-  const streakGeo = new THREE.BoxGeometry(0.05, 0.05, 5.2);
+  // 3D Wind Speed Streaks (appear at 140+ MPH / Nitro!)
+  const STREAK_COUNT = 64;
+  const streakGeo = new THREE.BoxGeometry(0.045, 0.045, 6.0);
   const streakMat = new THREE.MeshBasicMaterial({
     color: 0xe0f2fe,
     transparent: true,
@@ -492,16 +724,79 @@
   for (let i = 0; i < STREAK_COUNT; i += 1) {
     const m = new THREE.Mesh(streakGeo, streakMat);
     const side = Math.random() > 0.5 ? 1 : -1;
-    m.position.set(side * (3.8 + Math.random() * 8), 0.7 + Math.random() * 5.2, -Math.random() * 90);
+    m.position.set(side * (3.6 + Math.random() * 8.5), 0.7 + Math.random() * 5.2, -Math.random() * 95);
     scene.add(m);
     streaks.push(m);
   }
 
+  // Shared Ground Contact Shadow + UK Number Plate Texture Helper
+  const shadowTex = (() => {
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+    const g = ctx.createRadialGradient(64, 64, 10, 64, 64, 62);
+    g.addColorStop(0, 'rgba(0, 0, 0, 0.78)');
+    g.addColorStop(0.7, 'rgba(0, 0, 0, 0.42)');
+    g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 128, 128);
+    return new THREE.CanvasTexture(c);
+  })();
+  const contactShadowMat = new THREE.MeshBasicMaterial({
+    map: shadowTex,
+    transparent: true,
+    depthWrite: false,
+  });
+
+  const tailGlowPoolTex = createGlowSpriteTex('rgba(255, 42, 68, 0.55)', 'rgba(255, 20, 50, 0.16)');
+  const tailGlowPoolMat = new THREE.MeshBasicMaterial({
+    map: tailGlowPoolTex,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+
+  const headBeamPoolTex = (() => {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 256;
+    const ctx = c.getContext('2d');
+    const g = ctx.createRadialGradient(128, 240, 8, 128, 130, 140);
+    g.addColorStop(0, 'rgba(224, 242, 254, 0.52)');
+    g.addColorStop(0.55, 'rgba(186, 230, 253, 0.18)');
+    g.addColorStop(1, 'rgba(186, 230, 253, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 256);
+    return new THREE.CanvasTexture(c);
+  })();
+
+  const createUkPlateTex = (text) => {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 64;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(0, 0, 256, 64);
+    ctx.fillStyle = '#1d4ed8';
+    ctx.fillRect(0, 0, 28, 64);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 14px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('UK', 14, 42);
+    ctx.fillStyle = '#09090b';
+    ctx.font = '900 38px monospace';
+    ctx.fillText(text, 142, 46);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  };
+
   // =========================================================================
-  // HERO SCULPTED 3D PLAYER SPORTS COUPE
+  // HERO SCULPTED WIDEBODY 3D PLAYER SUPERCAR (Clearcoat Metallic + Full Detail)
   // =========================================================================
   const PLAYER_HALF_W = 0.88;
-  const PLAYER_HALF_L = 1.92;
+  const PLAYER_HALF_L = 1.94;
 
   const playerRoot = new THREE.Group();
   playerRoot.position.set(LANE_CENTERS[2], 0, 0);
@@ -510,124 +805,263 @@
   const playerBody = new THREE.Group();
   playerRoot.add(playerBody);
 
-  const pPaintMat = new THREE.MeshStandardMaterial({
+  // Ground contact shadow + red taillight tarmac glow + dual xenon headlight pools!
+  const pShadow = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 5.2), contactShadowMat);
+  pShadow.rotation.x = -Math.PI / 2;
+  pShadow.position.set(0, 0.025, 0.05);
+  playerRoot.add(pShadow);
+
+  const pTailGlow = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.0), tailGlowPoolMat);
+  pTailGlow.rotation.x = -Math.PI / 2;
+  pTailGlow.position.set(0, 0.03, 2.55);
+  playerRoot.add(pTailGlow);
+
+  const pHeadPool = new THREE.Mesh(
+    new THREE.PlaneGeometry(4.4, 15.5),
+    new THREE.MeshBasicMaterial({
+      map: headBeamPoolTex,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+  );
+  pHeadPool.rotation.x = -Math.PI / 2;
+  pHeadPool.position.set(0, 0.03, -9.4);
+  playerRoot.add(pHeadPool);
+
+  // Glossy automotive clearcoat physical material
+  const pPaintMat = new THREE.MeshPhysicalMaterial({
     color: CAR_SPECS[selectedSpec].body,
-    roughness: 0.22,
-    metalness: 0.78,
+    roughness: 0.16,
+    metalness: 0.72,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.06,
   });
   const pTrimMat = new THREE.MeshStandardMaterial({
     color: CAR_SPECS[selectedSpec].trim,
-    roughness: 0.38,
-    metalness: 0.55,
+    roughness: 0.34,
+    metalness: 0.58,
   });
-  const pGlassMat = new THREE.MeshStandardMaterial({
-    color: 0x090f1f,
-    roughness: 0.08,
+  const pGlassMat = new THREE.MeshPhysicalMaterial({
+    color: 0x090d1a,
+    roughness: 0.05,
+    metalness: 0.92,
+    clearcoat: 1.0,
+  });
+  const pChromeMat = new THREE.MeshStandardMaterial({
+    color: 0xe2e8f0,
     metalness: 0.95,
+    roughness: 0.14,
   });
+  const pRimMat = new THREE.MeshStandardMaterial({
+    color: CAR_SPECS[selectedSpec].rim,
+    metalness: 0.92,
+    roughness: 0.16,
+  });
+  const pCaliperMat = new THREE.MeshBasicMaterial({ color: CAR_SPECS[selectedSpec].caliper });
   const pTailMat = new THREE.MeshStandardMaterial({
-    color: 0xff1e2d,
-    emissive: 0xff1e2d,
-    emissiveIntensity: 1.6,
+    color: 0xff1730,
+    emissive: 0xff1730,
+    emissiveIntensity: 1.9,
   });
   const pHeadMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
 
-  // Lower widebody sculpted silhouette
-  const lowerDeck = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.5, 4.1), pPaintMat);
-  lowerDeck.position.y = 0.56;
-  lowerDeck.castShadow = true;
-  playerBody.add(lowerDeck);
+  // Sculpted main chassis deck + widebody haunches
+  const mainDeck = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.44, 4.12), pPaintMat);
+  mainDeck.position.set(0, 0.52, 0);
+  mainDeck.castShadow = true;
+  playerBody.add(mainDeck);
 
-  // Hood slope & front splitter
-  const hood = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.24, 1.35), pPaintMat);
-  hood.position.set(0, 0.76, -1.22);
-  hood.rotation.x = 0.09;
+  // Flared front & rear widebody fenders
+  [-0.94, 0.94].forEach((fx) => {
+    const rearFender = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.42, 1.48), pPaintMat);
+    rearFender.position.set(fx, 0.58, 1.18);
+    playerBody.add(rearFender);
+
+    const frontFender = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.38, 1.32), pPaintMat);
+    frontFender.position.set(fx * 0.98, 0.54, -1.22);
+    playerBody.add(frontFender);
+
+    const skirt = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 2.25), pTrimMat);
+    skirt.position.set(fx, 0.26, 0);
+    playerBody.add(skirt);
+
+    // Sculpted Wing Mirrors
+    const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.2), pTrimMat);
+    mirror.position.set(fx * 0.92, 0.92, -0.58);
+    playerBody.add(mirror);
+  });
+
+  // Sloped power-dome bonnet & carbon front splitter
+  const hood = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.22, 1.48), pPaintMat);
+  hood.position.set(0, 0.74, -1.22);
+  hood.rotation.x = 0.08;
   playerBody.add(hood);
 
-  const splitter = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.1, 0.45), pTrimMat);
-  splitter.position.set(0, 0.28, -2.02);
+  const hoodVent = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.04, 0.46), pTrimMat);
+  hoodVent.position.set(0, 0.84, -1.28);
+  hoodVent.rotation.x = 0.08;
+  playerBody.add(hoodVent);
+
+  const splitter = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.09, 0.48), pTrimMat);
+  splitter.position.set(0, 0.25, -2.04);
   playerBody.add(splitter);
 
-  // Fastback cabin & rear glass
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.46, 1.85), pGlassMat);
-  cabin.position.set(0, 0.98, 0.06);
-  cabin.castShadow = true;
-  playerBody.add(cabin);
+  // Aerodynamic Fastback Greenhouse (angled windshield + roof + rear fastback glass)
+  const cabinCore = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.42, 1.56), pGlassMat);
+  cabinCore.position.set(0, 0.96, 0.05);
+  cabinCore.castShadow = true;
+  playerBody.add(cabinCore);
 
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.09, 1.25), pPaintMat);
-  roof.position.set(0, 1.22, 0.08);
+  const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.08, 0.92), pGlassMat);
+  windshield.position.set(0, 0.96, -0.78);
+  windshield.rotation.x = 0.52;
+  playerBody.add(windshield);
+
+  const rearGlass = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.08, 1.15), pGlassMat);
+  rearGlass.position.set(0, 0.96, 1.06);
+  rearGlass.rotation.x = -0.34;
+  playerBody.add(rearGlass);
+
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.09, 1.18), pPaintMat);
+  roof.position.set(0, 1.19, 0.08);
   playerBody.add(roof);
 
-  // Carbon GT Spoiler + Rear Diffuser
-  const spoiler = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.08, 0.36), pTrimMat);
-  spoiler.position.set(0, 1.12, 1.86);
-  playerBody.add(spoiler);
-  [-0.64, 0.64].forEach((sx) => {
-    const strut = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.34, 0.2), pTrimMat);
-    strut.position.set(sx, 0.94, 1.84);
+  // Rear decklid + Carbon Swan-Neck GT Wing with endplates
+  const rearDeck = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.16, 0.85), pPaintMat);
+  rearDeck.position.set(0, 0.78, 1.62);
+  playerBody.add(rearDeck);
+
+  const wingBlade = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.07, 0.36), pTrimMat);
+  wingBlade.position.set(0, 1.18, 1.9);
+  wingBlade.rotation.x = 0.08;
+  playerBody.add(wingBlade);
+  [-0.99, 0.99].forEach((ex) => {
+    const endplate = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.28, 0.48), pPaintMat);
+    endplate.position.set(ex, 1.14, 1.9);
+    playerBody.add(endplate);
+  });
+  [-0.56, 0.56].forEach((sx) => {
+    const strut = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.38, 0.2), pTrimMat);
+    strut.position.set(sx, 0.98, 1.86);
     playerBody.add(strut);
   });
 
-  const diffuser = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.24, 0.22), pTrimMat);
+  // Sculpted Rear Diffuser + Vertical Strakes + Quad Chrome Exhaust Tips
+  const diffuser = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.28, 0.26), pTrimMat);
   diffuser.position.set(0, 0.34, 2.02);
   playerBody.add(diffuser);
-
-  // Signature LED Tail-light Bar (brightens heavily on brake!)
-  [-0.62, 0.62].forEach((tx) => {
-    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.14, 0.08), pTailMat);
-    tl.position.set(tx, 0.68, 2.06);
-    playerBody.add(tl);
+  [-0.24, 0, 0.24].forEach((dx) => {
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.24, 0.28), pTrimMat);
+    fin.position.set(dx, 0.3, 2.06);
+    playerBody.add(fin);
   });
-  const tailBridge = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.06, 0.07), pTailMat);
-  tailBridge.position.set(0, 0.68, 2.06);
+  const exhaustGeo = new THREE.CylinderGeometry(0.075, 0.075, 0.22, 12);
+  [-0.64, -0.44, 0.44, 0.64].forEach((ex) => {
+    const tip = new THREE.Mesh(exhaustGeo, pChromeMat);
+    tip.rotation.x = Math.PI / 2;
+    tip.position.set(ex, 0.31, 2.12);
+    playerBody.add(tip);
+  });
+
+  // UK Rear Number Plate ("M1 GAP")
+  const plateMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.68, 0.17),
+    new THREE.MeshBasicMaterial({ map: createUkPlateTex('M1 GAP') })
+  );
+  plateMesh.position.set(0, 0.53, 2.08);
+  playerBody.add(plateMesh);
+
+  // Signature Sculpted LED Taillight Cluster + Full-Width Bridge + 3rd High Brake Light
+  [-0.66, 0.66].forEach((tx) => {
+    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.14, 0.08), pTailMat);
+    tl.position.set(tx, 0.72, 2.08);
+    playerBody.add(tl);
+    const lowerHook = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.06, 0.08), pTailMat);
+    lowerHook.position.set(tx + Math.sign(tx) * 0.1, 0.62, 2.08);
+    playerBody.add(lowerHook);
+  });
+  const tailBridge = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.055, 0.07), pTailMat);
+  tailBridge.position.set(0, 0.72, 2.08);
   playerBody.add(tailBridge);
 
-  // Headlights + Road Beam Pool
-  [-0.64, 0.64].forEach((hx) => {
-    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12, 0.08), pHeadMat);
-    hl.position.set(hx, 0.6, -2.06);
+  const highBrakeMat = new THREE.MeshBasicMaterial({ color: 0xff1e38 });
+  const highBrake = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.04, 0.06), highBrakeMat);
+  highBrake.position.set(0, 1.15, 0.72);
+  playerBody.add(highBrake);
+
+  // Aggressive Dual Xenon Headlights + Dynamic Headlight Light
+  [-0.68, 0.68].forEach((hx) => {
+    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.12, 0.08), pHeadMat);
+    hl.position.set(hx, 0.58, -2.07);
     playerBody.add(hl);
   });
-  const headBeamLight = new THREE.PointLight(0xe0f2fe, 14, 24, 1.4);
+  const headBeamLight = new THREE.PointLight(0xe0f2fe, 16, 26, 1.4);
   headBeamLight.position.set(0, 1.1, -6.5);
   playerRoot.add(headBeamLight);
 
-  // 4 Rotating Wheels
-  const wheelMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.85 });
-  const rimMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, metalness: 0.9, roughness: 0.2 });
-  const wheelGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.32, 16);
-  const rimGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.34, 12);
+  // Nitro Afterburner Point Light (blazes cyan onto the tarmac behind the car under Boost!)
+  const nitroLight = new THREE.PointLight(0x38bdf8, 0, 14, 1.6);
+  nitroLight.position.set(0, 0.6, 3.2);
+  playerRoot.add(nitroLight);
+
+  // 4 Detailed Rotating Forged Alloy Wheels + Visible Brake Calipers
+  const wheelMat = new THREE.MeshStandardMaterial({ color: 0x0c101b, roughness: 0.84 });
+  const wheelGeo = new THREE.CylinderGeometry(0.39, 0.39, 0.34, 20);
+  const rimGeo = new THREE.CylinderGeometry(0.26, 0.26, 0.36, 14);
+  const spokeGeo = new THREE.BoxGeometry(0.37, 0.07, 0.44);
   const pWheels = [];
   [
-    [-0.95, 0.38, -1.3],
-    [0.95, 0.38, -1.3],
-    [-0.96, 0.38, 1.28],
-    [0.96, 0.38, 1.28],
+    [-0.98, 0.39, -1.3],
+    [0.98, 0.39, -1.3],
+    [-1.0, 0.39, 1.28],
+    [1.0, 0.39, 1.28],
   ].forEach(([wx, wy, wz]) => {
     const wg = new THREE.Group();
     const tire = new THREE.Mesh(wheelGeo, wheelMat);
     tire.rotation.z = Math.PI / 2;
-    const rim = new THREE.Mesh(rimGeo, rimMat);
+    const rim = new THREE.Mesh(rimGeo, pRimMat);
     rim.rotation.z = Math.PI / 2;
-    wg.add(tire);
-    wg.add(rim);
+    const spokeA = new THREE.Mesh(spokeGeo, pRimMat);
+    const spokeB = new THREE.Mesh(spokeGeo, pRimMat);
+    spokeB.rotation.x = Math.PI / 2;
+    wg.add(tire, rim, spokeA, spokeB);
     wg.position.set(wx, wy, wz);
     playerBody.add(wg);
     pWheels.push(wg);
+
+    const cal = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.22, 0.16), pCaliperMat);
+    cal.position.set(wx * 0.92, wy + 0.05, wz + 0.1);
+    playerBody.add(cal);
   });
 
-  // Quad Exhaust Nitro Flames
-  const nitroFlameMat = new THREE.MeshBasicMaterial({
+  // Quad Exhaust Layered Nitro Flames (Outer cyan + white-hot core!)
+  const nitroFlameOuterMat = new THREE.MeshBasicMaterial({
     color: 0x38bdf8,
     transparent: true,
     opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
   });
-  const nitroFlames = [-0.56, -0.38, 0.38, 0.56].map((fx) => {
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.11, 1.25, 8), nitroFlameMat);
-    cone.rotation.x = Math.PI / 2;
-    cone.position.set(fx, 0.32, 2.65);
-    playerBody.add(cone);
-    return cone;
+  const nitroFlameCoreMat = new THREE.MeshBasicMaterial({
+    color: 0xf8fafc,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const nitroFlames = [-0.64, -0.44, 0.44, 0.64].map((fx) => {
+    const fg = new THREE.Group();
+    const outer = new THREE.Mesh(new THREE.ConeGeometry(0.12, 1.5, 10), nitroFlameOuterMat);
+    outer.rotation.x = Math.PI / 2;
+    outer.position.z = 0.65;
+    const core = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.9, 8), nitroFlameCoreMat);
+    core.rotation.x = Math.PI / 2;
+    core.position.z = 0.42;
+    fg.add(outer, core);
+    fg.position.set(fx, 0.31, 2.15);
+    playerBody.add(fg);
+    return fg;
   });
 
   const applyCarSpec = (specKey) => {
@@ -635,6 +1069,8 @@
     selectedSpec = CAR_SPECS[specKey] ? specKey : 'crimson';
     pPaintMat.color.setHex(spec.body);
     pTrimMat.color.setHex(spec.trim);
+    pRimMat.color.setHex(spec.rim);
+    pCaliperMat.color.setHex(spec.caliper);
     try {
       window.localStorage.setItem('motorway_gap_spec', selectedSpec);
     } catch {
@@ -647,124 +1083,360 @@
   applyCarSpec(selectedSpec);
 
   // =========================================================================
-  // REALISTIC 3D MOTORWAY TRAFFIC FACTORY (Sedans, SUVs, Vans, HGV Lorries)
+  // DETAILED REALISTIC 3D MOTORWAY TRAFFIC (HGV Lorries, Vans, SUVs, Sedans)
   // =========================================================================
-  const trafficTailMat = new THREE.MeshBasicMaterial({ color: 0xff2a36 });
+  const trafficTailMat = new THREE.MeshBasicMaterial({ color: 0xff2238 });
+  const trafficAmberMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
   const trafficHeadMat = new THREE.MeshBasicMaterial({ color: 0xfff8e1 });
-  const trafficGlassMat = new THREE.MeshStandardMaterial({ color: 0x0b1222, roughness: 0.15, metalness: 0.9 });
-  const trafficWheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.28, 12);
+  const trafficGlassMat = new THREE.MeshPhysicalMaterial({
+    color: 0x0b1020,
+    roughness: 0.08,
+    metalness: 0.9,
+    clearcoat: 0.9,
+  });
+  const darkBumperMat = new THREE.MeshStandardMaterial({ color: 0x161a26, roughness: 0.65, metalness: 0.2 });
+  const trafficWheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.28, 14);
+  const trafficRimGeo = new THREE.CylinderGeometry(0.21, 0.21, 0.3, 10);
+  const trafficRimMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.85, roughness: 0.24 });
 
-  const SEDAN_COLORS = [0xcbd5e1, 0x334155, 0xe2e8f0, 0x1e3a5f, 0x64748b, 0x7f1d1d];
-  const SUV_COLORS = [0x1e293b, 0x374151, 0x14532d, 0x475569];
+  // Detailed HGV Lorry Rear Doors & Side Livery Procedural Textures
+  const lorryRearTex = (() => {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 256;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#dde4ee';
+    ctx.fillRect(0, 0, 256, 256);
+    // Double-door vertical center seam & locking bars
+    ctx.fillStyle = '#64748b';
+    ctx.fillRect(126, 8, 4, 240);
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(92, 16, 5, 224);
+    ctx.fillRect(159, 16, 5, 224);
+    // Reflective red/yellow UK HGV chevron safety plates at bottom
+    for (let x = 16; x < 240; x += 24) {
+      ctx.fillStyle = (x / 24) % 2 === 0 ? '#ef4444' : '#facc15';
+      ctx.fillRect(x, 212, 18, 28);
+    }
+    // High-visibility white/amber perimeter tape
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(10, 10, 236, 236);
+    ctx.fillStyle = '#0f172a';
+    ctx.font = '900 22px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('UK FREIGHT', 128, 72);
+    ctx.fillStyle = '#dc2626';
+    ctx.font = '800 16px system-ui, sans-serif';
+    ctx.fillText('KEEP CLEAR · 56 MPH', 128, 102);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  })();
+
+  const lorrySideTex = (() => {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 256;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(0, 0, 512, 256);
+    // Metallic curtain ribs
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.08)';
+    for (let x = 20; x < 512; x += 32) {
+      ctx.fillRect(x, 0, 4, 256);
+    }
+    // Bold navy & amber haulage stripe
+    ctx.fillStyle = '#1e3a8a';
+    ctx.fillRect(0, 164, 512, 54);
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillRect(0, 218, 512, 14);
+    ctx.fillStyle = '#1e3a8a';
+    ctx.font = '900 44px system-ui, sans-serif';
+    ctx.fillText('NORTHERN EXPRESS', 34, 120);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  })();
+
+  const lorrySideMat = new THREE.MeshStandardMaterial({ map: lorrySideTex, roughness: 0.48, metalness: 0.16 });
+  const lorryRearMat = new THREE.MeshStandardMaterial({ map: lorryRearTex, roughness: 0.45, metalness: 0.15 });
+  const lorryRoofMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.55 });
+  const lorryTrailerMats = [
+    lorrySideMat, // +x
+    lorrySideMat, // -x
+    lorryRoofMat, // +y
+    darkBumperMat, // -y
+    lorryRearMat, // +z (faces player!)
+    lorryRoofMat, // -z
+  ];
+
+  const genericPlateMat = new THREE.MeshBasicMaterial({ map: createUkPlateTex('LV74 XKR') });
+
+  const SEDAN_COLORS = [0xe2e8f0, 0x334155, 0x1e3a8a, 0x64748b, 0x991b1b, 0x0f766e, 0x4338ca];
+  const SUV_COLORS = [0x1e293b, 0xf1f5f9, 0x14532d, 0x475569, 0x3b0764];
+  const CAB_COLORS = [0x1d4ed8, 0xb91c1c, 0x0f766e, 0x334155];
+
+  const addFourWheels = (grp, halfTrack, frontZ, rearZ, y = 0.36) => {
+    [
+      [-halfTrack, y, frontZ],
+      [halfTrack, y, frontZ],
+      [-halfTrack, y, rearZ],
+      [halfTrack, y, rearZ],
+    ].forEach(([wx, wy, wz]) => {
+      const tire = new THREE.Mesh(trafficWheelGeo, wheelMat);
+      tire.rotation.z = Math.PI / 2;
+      tire.position.set(wx, wy, wz);
+      const rim = new THREE.Mesh(trafficRimGeo, trafficRimMat);
+      rim.rotation.z = Math.PI / 2;
+      rim.position.set(wx, wy, wz);
+      grp.add(tire, rim);
+    });
+  };
 
   const buildTrafficMesh = (type) => {
     const grp = new THREE.Group();
-    if (type === 'lorry') {
-      const cabMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.35, metalness: 0.5 });
-      const trailerMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.55, metalness: 0.15 });
-      const stripeMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.4 });
 
-      const trailer = new THREE.Mesh(new THREE.BoxGeometry(2.26, 2.75, 6.8), trailerMat);
-      trailer.position.set(0, 1.95, 1.0);
+    if (type === 'lorry') {
+      const cabCol = CAB_COLORS[Math.floor(Math.random() * CAB_COLORS.length)];
+      const cabMat = new THREE.MeshPhysicalMaterial({
+        color: cabCol,
+        roughness: 0.28,
+        metalness: 0.55,
+        clearcoat: 0.65,
+      });
+
+      const sh = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 10.6), contactShadowMat);
+      sh.rotation.x = -Math.PI / 2;
+      sh.position.set(0, 0.02, 0.2);
+      grp.add(sh);
+
+      const glow = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 2.4), tailGlowPoolMat);
+      glow.rotation.x = -Math.PI / 2;
+      glow.position.set(0, 0.025, 4.9);
+      grp.add(glow);
+
+      // Articulated Trailer with textured doors & haulage livery
+      const trailer = new THREE.Mesh(new THREE.BoxGeometry(2.3, 2.75, 7.0), lorryTrailerMats);
+      trailer.position.set(0, 2.02, 0.95);
       trailer.castShadow = true;
       grp.add(trailer);
 
-      const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.28, 0.24, 6.82), stripeMat);
-      stripe.position.set(0, 0.85, 1.0);
-      grp.add(stripe);
+      // Steel rear underrun bumper & mudflaps
+      const underrun = new THREE.Mesh(new THREE.BoxGeometry(2.24, 0.24, 0.22), darkBumperMat);
+      underrun.position.set(0, 0.52, 4.46);
+      grp.add(underrun);
 
-      const cab = new THREE.Mesh(new THREE.BoxGeometry(2.14, 2.15, 2.1), cabMat);
-      cab.position.set(0, 1.55, -3.65);
+      // European Tractor Cab + Aero Roof Deflector + Windshield + Grille
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(2.18, 2.15, 2.2), cabMat);
+      cab.position.set(0, 1.56, -3.72);
       cab.castShadow = true;
       grp.add(cab);
 
-      const wind = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.72, 0.12), trafficGlassMat);
-      wind.position.set(0, 2.0, -4.7);
+      const deflector = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.65, 1.3), cabMat);
+      deflector.position.set(0, 2.86, -3.38);
+      deflector.rotation.x = 0.25;
+      grp.add(deflector);
+
+      const wind = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.78, 0.12), trafficGlassMat);
+      wind.position.set(0, 2.05, -4.83);
       grp.add(wind);
 
-      // Rear reflectors & brake lights
-      [-0.86, 0.86].forEach((tx) => {
-        const tl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.2, 0.08), trafficTailMat);
-        tl.position.set(tx, 0.78, 4.44);
+      // Top red outline markers + bright rear brake lights
+      [-1.04, 1.04].forEach((tx) => {
+        const topMark = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 0.08), trafficTailMat);
+        topMark.position.set(tx, 3.28, 4.46);
+        grp.add(topMark);
+
+        const tl = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.18, 0.1), trafficTailMat);
+        tl.position.set(tx * 0.84, 0.54, 4.58);
         grp.add(tl);
+
+        const sideMark = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.1, 0.24), trafficAmberMat);
+        sideMark.position.set(tx * 1.12, 0.78, 1.2);
+        grp.add(sideMark);
       });
-      return { mesh: grp, halfW: 1.08, halfL: 4.45 };
+
+      // 10 wheels (cab front + drive + 3 rear trailer axles)
+      [-3.95, -2.35, 1.65, 2.65, 3.65].forEach((wz) => {
+        [-1.08, 1.08].forEach((wx) => {
+          const w = new THREE.Mesh(trafficWheelGeo, wheelMat);
+          w.rotation.z = Math.PI / 2;
+          w.position.set(wx, 0.39, wz);
+          grp.add(w);
+        });
+      });
+
+      return { mesh: grp, halfW: 1.08, halfL: 4.5 };
     }
 
     if (type === 'van') {
-      const vanMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.45, metalness: 0.25 });
-      const body = new THREE.Mesh(new THREE.BoxGeometry(2.02, 1.85, 4.9), vanMat);
-      body.position.y = 1.25;
+      const vanCols = [0xf1f5f9, 0xdbeafe, 0x334155, 0xfef3c7];
+      const vanMat = new THREE.MeshPhysicalMaterial({
+        color: vanCols[Math.floor(Math.random() * vanCols.length)],
+        roughness: 0.34,
+        metalness: 0.3,
+        clearcoat: 0.55,
+      });
+
+      const sh = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 5.8), contactShadowMat);
+      sh.rotation.x = -Math.PI / 2;
+      sh.position.set(0, 0.02, 0);
+      grp.add(sh);
+
+      const glow = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.1), tailGlowPoolMat);
+      glow.rotation.x = -Math.PI / 2;
+      glow.position.set(0, 0.025, 2.9);
+      grp.add(glow);
+
+      const body = new THREE.Mesh(new THREE.BoxGeometry(2.02, 1.76, 4.6), vanMat);
+      body.position.set(0, 1.26, 0.2);
       body.castShadow = true;
       grp.add(body);
-      const glass = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.65, 0.12), trafficGlassMat);
-      glass.position.set(0, 1.62, -2.46);
-      grp.add(glass);
-      [-0.78, 0.78].forEach((tx) => {
-        const tl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.42, 0.08), trafficTailMat);
-        tl.position.set(tx, 0.95, 2.48);
+
+      const nose = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.85, 0.9), vanMat);
+      nose.position.set(0, 0.84, -2.3);
+      grp.add(nose);
+
+      const rearBumper = new THREE.Mesh(new THREE.BoxGeometry(2.06, 0.28, 0.24), darkBumperMat);
+      rearBumper.position.set(0, 0.44, 2.5);
+      grp.add(rearBumper);
+
+      // Rear door seam & tinted rear windows
+      const seam = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.5, 0.06), darkBumperMat);
+      seam.position.set(0, 1.32, 2.52);
+      grp.add(seam);
+
+      const rearWin = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.54, 0.06), trafficGlassMat);
+      rearWin.position.set(0, 1.72, 2.52);
+      grp.add(rearWin);
+
+      const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.58, 0.14), genericPlateMat);
+      plate.position.set(0, 0.78, 2.53);
+      grp.add(plate);
+
+      [-0.84, 0.84].forEach((tx) => {
+        const tl = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.52, 0.08), trafficTailMat);
+        tl.position.set(tx, 1.08, 2.52);
         grp.add(tl);
       });
-      return { mesh: grp, halfW: 0.96, halfL: 2.38 };
+
+      addFourWheels(grp, 0.96, -1.65, 1.52);
+      return { mesh: grp, halfW: 0.96, halfL: 2.42 };
     }
 
     if (type === 'suv') {
       const col = SUV_COLORS[Math.floor(Math.random() * SUV_COLORS.length)];
-      const mat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.35, metalness: 0.55 });
-      const base = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.78, 4.4), mat);
+      const mat = new THREE.MeshPhysicalMaterial({
+        color: col,
+        roughness: 0.22,
+        metalness: 0.65,
+        clearcoat: 0.9,
+      });
+
+      const sh = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 5.2), contactShadowMat);
+      sh.rotation.x = -Math.PI / 2;
+      sh.position.set(0, 0.02, 0);
+      grp.add(sh);
+
+      const glow = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.1), tailGlowPoolMat);
+      glow.rotation.x = -Math.PI / 2;
+      glow.position.set(0, 0.025, 2.6);
+      grp.add(glow);
+
+      const base = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.72, 4.45), mat);
       base.position.y = 0.74;
       base.castShadow = true;
       grp.add(base);
-      const top = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.62, 2.55), trafficGlassMat);
-      top.position.set(0, 1.38, 0.25);
-      grp.add(top);
-      [-0.72, 0.72].forEach((tx) => {
-        const tl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.18, 0.08), trafficTailMat);
-        tl.position.set(tx, 0.88, 2.24);
-        grp.add(tl);
-        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.16, 0.08), trafficHeadMat);
-        hl.position.set(tx, 0.82, -2.24);
+
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.58, 2.5), trafficGlassMat);
+      cabin.position.set(0, 1.36, 0.2);
+      grp.add(cabin);
+
+      const roofCap = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.1, 2.25), mat);
+      roofCap.position.set(0, 1.66, 0.2);
+      grp.add(roofCap);
+
+      const rearBumper = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.24, 0.2), darkBumperMat);
+      rearBumper.position.set(0, 0.42, 2.22);
+      grp.add(rearBumper);
+
+      const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.58, 0.14), genericPlateMat);
+      plate.position.set(0, 0.66, 2.26);
+      grp.add(plate);
+
+      // Wraparound modern SUV LED lightbar
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.12, 0.08), trafficTailMat);
+      bar.position.set(0, 0.94, 2.25);
+      grp.add(bar);
+
+      [-0.72, 0.72].forEach((hx) => {
+        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.16, 0.08), trafficHeadMat);
+        hl.position.set(hx, 0.84, -2.25);
         grp.add(hl);
       });
-      return { mesh: grp, halfW: 0.94, halfL: 2.12 };
+
+      addFourWheels(grp, 0.96, -1.38, 1.38, 0.39);
+      return { mesh: grp, halfW: 0.94, halfL: 2.15 };
     }
 
-    // Default: Sedan
+    // Default: Sculpted Modern Sports Sedan / Coupe
     const col = SEDAN_COLORS[Math.floor(Math.random() * SEDAN_COLORS.length)];
-    const mat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.32, metalness: 0.6 });
-    const base = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.54, 4.05), mat);
-    base.position.y = 0.58;
+    const mat = new THREE.MeshPhysicalMaterial({
+      color: col,
+      roughness: 0.2,
+      metalness: 0.68,
+      clearcoat: 0.92,
+    });
+
+    const sh = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 4.9), contactShadowMat);
+    sh.rotation.x = -Math.PI / 2;
+    sh.position.set(0, 0.02, 0);
+    grp.add(sh);
+
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.0), tailGlowPoolMat);
+    glow.rotation.x = -Math.PI / 2;
+    glow.position.set(0, 0.025, 2.45);
+    grp.add(glow);
+
+    const base = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.48, 4.14), mat);
+    base.position.y = 0.56;
     base.castShadow = true;
     grp.add(base);
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.46, 1.9), trafficGlassMat);
-    cab.position.set(0, 1.02, 0.1);
+
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.42, 1.88), trafficGlassMat);
+    cab.position.set(0, 0.98, 0.08);
     grp.add(cab);
-    [-0.64, 0.64].forEach((tx) => {
-      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.08), trafficTailMat);
-      tl.position.set(tx, 0.68, 2.06);
+
+    const roofCap = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.08, 1.35), mat);
+    roofCap.position.set(0, 1.2, 0.08);
+    grp.add(roofCap);
+
+    const bumper = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.22, 0.18), darkBumperMat);
+    bumper.position.set(0, 0.34, 2.05);
+    grp.add(bumper);
+
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.14), genericPlateMat);
+    plate.position.set(0, 0.52, 2.1);
+    grp.add(plate);
+
+    [-0.66, 0.66].forEach((tx) => {
+      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.13, 0.08), trafficTailMat);
+      tl.position.set(tx, 0.69, 2.09);
       grp.add(tl);
-      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.14, 0.08), trafficHeadMat);
-      hl.position.set(tx, 0.62, -2.06);
+      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.13, 0.08), trafficHeadMat);
+      hl.position.set(tx, 0.6, -2.09);
       grp.add(hl);
     });
-    [
-      [-0.9, 0.36, -1.25],
-      [0.9, 0.36, -1.25],
-      [-0.9, 0.36, 1.25],
-      [0.9, 0.36, 1.25],
-    ].forEach(([wx, wy, wz]) => {
-      const w = new THREE.Mesh(trafficWheelGeo, wheelMat);
-      w.rotation.z = Math.PI / 2;
-      w.position.set(wx, wy, wz);
-      grp.add(w);
-    });
-    return { mesh: grp, halfW: 0.86, halfL: 1.94 };
+
+    addFourWheels(grp, 0.9, -1.28, 1.28);
+    return { mesh: grp, halfW: 0.86, halfL: 1.96 };
   };
 
   // =========================================================================
-  // CLOSE-CALL SPARK POOL (140 sparks)
+  // CLOSE-CALL SPARK POOL (160 glowing sparks)
   // =========================================================================
-  const SPARK_COUNT = 140;
+  const SPARK_COUNT = 160;
   const sparkPos = new Float32Array(SPARK_COUNT * 3);
   const sparkCol = new Float32Array(SPARK_COUNT * 3);
   const sparkVel = Array.from({ length: SPARK_COUNT }, () => new THREE.Vector3());
@@ -775,10 +1447,11 @@
   const sparkPoints = new THREE.Points(
     sparkGeo,
     new THREE.PointsMaterial({
-      size: 0.28,
+      size: 0.3,
       vertexColors: true,
       transparent: true,
-      opacity: 0.95,
+      opacity: 0.96,
+      blending: THREE.AdditiveBlending,
       depthWrite: false,
     })
   );
@@ -797,11 +1470,11 @@
         sparkCol[i * 3 + 1] = tmpCol.g;
         sparkCol[i * 3 + 2] = tmpCol.b;
         sparkVel[i].set(
-          (Math.random() - 0.5) * 9,
-          1.8 + Math.random() * 5,
-          6 + Math.random() * 14
+          (Math.random() - 0.5) * 9.5,
+          2.0 + Math.random() * 5.2,
+          7 + Math.random() * 15
         );
-        sparkLife[i] = 0.38 + Math.random() * 0.35;
+        sparkLife[i] = 0.4 + Math.random() * 0.35;
         spawned += 1;
       }
     }
@@ -810,8 +1483,12 @@
   };
 
   // =========================================================================
-  // GAME STATE & MOTORWAY PHYSICS
+  // GAME STATE & SILKY-SMOOTH CONTINUOUS PHYSICS
   // =========================================================================
+  const COMBO_MAX_TIME = 4.6;
+  const ARC_CIRCUMFERENCE = 2 * Math.PI * 48; // ~301.59
+  const ARC_SWEEP = ARC_CIRCUMFERENCE * 0.74; // 266-degree automotive tachometer sweep
+
   let state = 'title'; // 'title' | 'playing' | 'paused' | 'gameover'
   let score = 0;
   let scoreFloat = 0;
@@ -822,16 +1499,18 @@
   let lastCloseCallTime = -99;
   let elapsed = 0;
   let distanceMiles = 0;
-  let topSpeedMph = 110;
-  let nitro = 100; // 0..100
+  let topSpeedMph = 112;
+  let nitro = 100;
   let shakeMag = 0;
   let calloutTimer = 0;
   let submitted = false;
 
-  // Player Lateral & Speed Physics
+  // Player Lateral, Pitch & Speed Physics
   let px = LANE_CENTERS[2];
   let pLatVel = 0;
-  let pSpeedMph = 115;
+  let pSpeedMph = 114;
+  let pPitch = 0;
+  let camRoll = 0;
   let isBoosting = false;
   let isBraking = false;
 
@@ -843,23 +1522,38 @@
     if (!calloutEl) return;
     calloutEl.textContent = text;
     calloutEl.className = `hud-callout is-showing is-${kind}`;
-    calloutTimer = 1.25;
+    calloutTimer = 1.3;
   };
 
   const updateHud = () => {
     const speedMult = pSpeedMph >= 185 ? 2.5 : pSpeedMph >= 150 ? 1.8 : pSpeedMph >= 125 ? 1.3 : 1.0;
+    const { gear } = getGearAndRpm(pSpeedMph);
     if (scoreEl) scoreEl.textContent = Math.floor(score).toLocaleString('en-GB');
     if (comboEl) comboEl.textContent = `x${combo}`;
+    if (comboFillEl) {
+      const pct = combo > 1 ? Math.max(0, Math.min(100, (comboTimer / COMBO_MAX_TIME) * 100)) : 0;
+      comboFillEl.style.width = `${pct.toFixed(1)}%`;
+    }
     if (closeEl) closeEl.textContent = String(closeCalls);
     if (distEl) distEl.textContent = `${distanceMiles.toFixed(1)} mi`;
     if (mphEl) mphEl.textContent = String(Math.round(pSpeedMph));
+    if (gearEl) gearEl.textContent = `G${gear}`;
+    if (speedArcEl) {
+      const frac = THREE.MathUtils.clamp((pSpeedMph - 60) / 165, 0.04, 1);
+      speedArcEl.style.strokeDasharray = `${ARC_SWEEP.toFixed(1)} ${ARC_CIRCUMFERENCE.toFixed(1)}`;
+      speedArcEl.style.strokeDashoffset = `${(ARC_SWEEP * (1 - frac)).toFixed(1)}`;
+    }
     if (nitroPctEl) nitroPctEl.textContent = `${Math.round(nitro)}%`;
     if (nitroFillEl) {
       nitroFillEl.style.width = `${Math.round(nitro)}%`;
       nitroFillEl.classList.toggle('is-active', isBoosting);
     }
     if (multNoteEl) {
-      multNoteEl.textContent = `${speedMult.toFixed(1)}× Speed Bonus`;
+      multNoteEl.textContent = `${speedMult.toFixed(1)}× Pace`;
+    }
+    if (speedVignetteEl) {
+      const rush = state === 'playing' ? THREE.MathUtils.clamp((pSpeedMph - 150) / 65, 0, 1) : 0;
+      speedVignetteEl.style.opacity = String((rush * (isBoosting ? 0.85 : 0.48)).toFixed(2));
     }
   };
 
@@ -868,32 +1562,28 @@
     traffic = [];
   };
 
-  // Guaranteed-Passable Multi-Lane Traffic Wave Spawner!
   const spawnTrafficWave = () => {
-    const spawnZ = -210;
-    // Choose 1, 2, or (at higher speeds/distance) 3 lanes to occupy — NEVER all 4!
+    const spawnZ = -225;
     const difficulty = Math.min(1, elapsed / 75);
     const r = Math.random();
     let count = 1;
-    if (r > 0.25) count = 2;
-    if (r > 0.78 - difficulty * 0.25) count = 3;
+    if (r > 0.24) count = 2;
+    if (r > 0.76 - difficulty * 0.24) count = 3;
 
     const lanes = [0, 1, 2, 3].sort(() => Math.random() - 0.5).slice(0, count);
 
     for (const laneIdx of lanes) {
       const laneX = LANE_CENTERS[laneIdx];
-      // Check longitudinal clearance in this lane so vehicles never overlap
       const blocked = traffic.some(
-        (other) => Math.abs(other.x - laneX) < 1.2 && Math.abs(other.z - spawnZ) < 24
+        (other) => Math.abs(other.x - laneX) < 1.2 && Math.abs(other.z - spawnZ) < 26
       );
       if (blocked) continue;
 
-      // Realistic lane distribution: Lorries & vans mostly in lanes 0-1, faster cars in lanes 2-3
       let type = 'sedan';
       const tr = Math.random();
       if (laneIdx === 0 && tr < 0.42) type = 'lorry';
-      else if (laneIdx <= 1 && tr < 0.65) type = 'van';
-      else if (tr < 0.38) type = 'suv';
+      else if (laneIdx <= 1 && tr < 0.64) type = 'van';
+      else if (tr < 0.4) type = 'suv';
 
       const built = buildTrafficMesh(type);
       const laneMph =
@@ -903,8 +1593,7 @@
             ? 64 + Math.random() * 10
             : 68 + laneIdx * 8 + Math.random() * 10;
 
-      // Stagger Z slightly inside a wave so multi-car packs look natural and create fun S-gaps
-      const zOffset = (Math.random() - 0.5) * 10;
+      const zOffset = (Math.random() - 0.5) * 11;
       built.mesh.position.set(laneX, 0, spawnZ + zOffset);
       scene.add(built.mesh);
 
@@ -929,11 +1618,11 @@
     if (!overlayEl) return;
     overlayEl.classList.add('is-visible');
     if (mode === 'title') {
-      if (ovEyebrowEl) ovEyebrowEl.textContent = 'NIGHT MOTORWAY · 4-LANE CUT-UP';
+      if (ovEyebrowEl) ovEyebrowEl.textContent = 'GOLDEN-DUSK MOTORWAY · 4-LANE CUT-UP';
       if (ovTitleEl) ovTitleEl.innerHTML = 'MOTORWAY <span>GAP</span>';
       if (ovDescEl) {
         ovDescEl.innerHTML =
-          'Weave through fast-moving 4-lane motorway traffic at up to <strong>215 MPH</strong>. Squeeze razor-close past cars &amp; lorries for <strong>CLOSE CALL</strong> &amp; <strong>DOUBLE GAP</strong> combo bonuses that refill your Nitro!';
+          'Carve through 4-lane twilight motorway traffic at up to <strong>220 MPH</strong>. Thread razor-thin gaps past cars &amp; lorries for <strong>CLOSE CALL</strong> &amp; <strong>DOUBLE GAP</strong> multipliers that supercharge your Nitro!';
       }
       if (ovSpecWrap) ovSpecWrap.hidden = false;
       if (ovGameOverBox) ovGameOverBox.hidden = true;
@@ -948,7 +1637,7 @@
     } else if (mode === 'gameover') {
       if (ovEyebrowEl) ovEyebrowEl.textContent = 'WRECKED · RUN OVER';
       if (ovTitleEl) ovTitleEl.innerHTML = 'TOTALLED<span>!</span>';
-      if (ovDescEl) ovDescEl.textContent = 'Save your run to the live Cloudflare D1 Global Leaderboard below!';
+      if (ovDescEl) ovDescEl.textContent = 'Lock your score onto the live Cloudflare D1 Global Leaderboard below!';
       if (ovSpecWrap) ovSpecWrap.hidden = false;
       if (ovGameOverBox) ovGameOverBox.hidden = false;
       if (goScoreEl) goScoreEl.textContent = Math.floor(score).toLocaleString('en-GB');
@@ -1040,11 +1729,13 @@
     lastCloseCallTime = -99;
     elapsed = 0;
     distanceMiles = 0;
-    pSpeedMph = 112;
-    topSpeedMph = 112;
+    pSpeedMph = 114;
+    topSpeedMph = 114;
     nitro = 100;
     px = LANE_CENTERS[2];
     pLatVel = 0;
+    pPitch = 0;
+    camRoll = 0;
     submitted = false;
     spawnTimer = 0.45;
     state = 'playing';
@@ -1054,22 +1745,25 @@
       btnPause.textContent = 'Pause';
       btnPause.setAttribute('aria-pressed', 'false');
     }
-    // Pre-populate 3 staggered cars far ahead so the motorway feels alive immediately!
-    for (let i = 0; i < 3; i += 1) {
-      const laneIdx = i === 0 ? 0 : i === 1 ? 3 : 1;
-      const built = buildTrafficMesh(i === 0 ? 'lorry' : 'sedan');
-      const z = -75 - i * 44;
+    // Stagger 4 realistic vehicles ahead so the motorway feels alive immediately!
+    const starterTypes = ['lorry', 'suv', 'sedan', 'van'];
+    const starterLanes = [0, 3, 1, 2];
+    for (let i = 0; i < 4; i += 1) {
+      const laneIdx = starterLanes[i];
+      const t = starterTypes[i];
+      const built = buildTrafficMesh(t);
+      const z = -66 - i * 38;
       built.mesh.position.set(LANE_CENTERS[laneIdx], 0, z);
       scene.add(built.mesh);
       traffic.push({
-        type: i === 0 ? 'lorry' : 'sedan',
+        type: t,
         laneIdx,
         mesh: built.mesh,
         x: LANE_CENTERS[laneIdx],
         z,
         halfW: built.halfW,
         halfL: built.halfL,
-        speedMph: 62 + laneIdx * 7,
+        speedMph: t === 'lorry' ? 60 : 66 + laneIdx * 7,
         passed: false,
       });
     }
@@ -1097,10 +1791,10 @@
 
   const crashGameOver = () => {
     state = 'gameover';
-    shakeMag = 1.1;
+    shakeMag = 1.15;
     sfxCrash();
-    spawnSparks(px, 0.8, -1.6, 55, 0xf97316);
-    spawnSparks(px, 0.9, -1.6, 30, 0xef4444);
+    spawnSparks(px, 0.85, -1.6, 65, 0xf97316);
+    spawnSparks(px, 0.95, -1.6, 35, 0xf43f5e);
     updateEngineAudio(0, false, false);
     updateHud();
     showOverlay('gameover');
@@ -1110,208 +1804,209 @@
   };
 
   // =========================================================================
-  // FIXED-TIMESTEP PHYSICS UPDATE (60Hz)
+  // CONTINUOUS BUTTER-SMOOTH SIMULATION + RENDER LOOP (60/120/144Hz Native!)
   // =========================================================================
-  const MPH_TO_WORLD = 0.56; // 110 MPH ≈ 61.6 world units/sec
+  const MPH_TO_WORLD = 0.56;
 
-  const updatePhysics = (dt) => {
-    if (state !== 'playing') return;
-
-    elapsed += dt;
-    if (calloutTimer > 0) {
-      calloutTimer -= dt;
-      if (calloutTimer <= 0 && calloutEl) calloutEl.classList.remove('is-showing');
-    }
-    if (comboTimer > 0) {
-      comboTimer -= dt;
-      if (comboTimer <= 0 && combo > 1) {
-        combo = 1;
+  const stepAndDraw = (dt, nowSec) => {
+    if (state === 'playing') {
+      elapsed += dt;
+      if (calloutTimer > 0) {
+        calloutTimer -= dt;
+        if (calloutTimer <= 0 && calloutEl) calloutEl.classList.remove('is-showing');
       }
-    }
-
-    // 1. Speed, Nitro Boost & Braking Physics
-    // Base cruising speed rises gently over time so survival gets faster & more thrilling!
-    const baseCruiseMph = Math.min(165, 112 + elapsed * 0.65);
-    isBraking = keys.brake;
-    isBoosting = keys.nitro && !isBraking && nitro > 1;
-
-    let targetMph = baseCruiseMph;
-    if (isBoosting) {
-      targetMph = Math.min(220, baseCruiseMph + 58);
-      nitro = Math.max(0, nitro - 26 * dt);
-    } else if (isBraking) {
-      targetMph = Math.max(78, baseCruiseMph - 42);
-      nitro = Math.min(100, nitro + 7 * dt);
-    } else {
-      nitro = Math.min(100, nitro + 6.5 * dt);
-    }
-
-    const accelRate = isBraking ? 6.5 : isBoosting ? 3.8 : 2.6;
-    pSpeedMph = THREE.MathUtils.damp(pSpeedMph, targetMph, accelRate, dt);
-    if (pSpeedMph > topSpeedMph) topSpeedMph = pSpeedMph;
-
-    // 2. Smooth Continuous Motorway Steering (razor-sharp lane cutting!)
-    const steer = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
-    const maxLatSpeed = 13.8 + (pSpeedMph - 100) * 0.03;
-    pLatVel = THREE.MathUtils.damp(pLatVel, steer * maxLatSpeed, 14, dt);
-    px += pLatVel * dt;
-
-    // Guardrail soft clamp
-    if (px < -ROAD_HALF_DRIVE) {
-      px = -ROAD_HALF_DRIVE;
-      pLatVel = Math.max(0, pLatVel * -0.2);
-    } else if (px > ROAD_HALF_DRIVE) {
-      px = ROAD_HALF_DRIVE;
-      pLatVel = Math.min(0, pLatVel * -0.2);
-    }
-
-    // 3. Distance & Survival Score Accumulation (faster speed = higher score rate!)
-    distanceMiles += (pSpeedMph / 3600) * dt;
-    const speedMult = pSpeedMph >= 185 ? 2.5 : pSpeedMph >= 150 ? 1.8 : pSpeedMph >= 125 ? 1.3 : 1.0;
-    scoreFloat += (pSpeedMph * 0.55) * speedMult * dt;
-    score = Math.floor(scoreFloat);
-
-    // 4. Scroll Endless Motorway World Elements
-    const worldDz = pSpeedMph * MPH_TO_WORLD * dt;
-    roadTex.offset.y -= worldDz * 0.068;
-
-    for (const lamp of lampPairs) {
-      lamp.position.z += worldDz;
-      if (lamp.position.z > 28) lamp.position.z -= LAMP_COUNT * LAMP_SPACING;
-    }
-    for (const g of gantries) {
-      g.position.z += worldDz;
-      if (g.position.z > 25) g.position.z -= 96 * gantries.length;
-    }
-    for (const b of buildings) {
-      b.position.z += worldDz * 0.72;
-      if (b.position.z > 30) b.position.z -= 28 * 11;
-    }
-
-    // 5. Spawn Traffic Waves
-    spawnTimer -= dt;
-    if (spawnTimer <= 0) {
-      spawnTrafficWave();
-      const cadence = Math.max(0.46, 1.12 - Math.min(0.55, elapsed * 0.007) - (isBoosting ? 0.14 : 0));
-      spawnTimer = cadence * (0.85 + Math.random() * 0.3);
-    }
-
-    // 6. Update Traffic, Detect Crashes & Award CLOSE CALL / DOUBLE GAP Bonuses!
-    for (let i = traffic.length - 1; i >= 0; i -= 1) {
-      const car = traffic[i];
-      // Relative closing speed (player speed minus traffic car speed)
-      const relMph = Math.max(14, pSpeedMph - car.speedMph);
-      car.z += relMph * MPH_TO_WORLD * dt;
-      car.mesh.position.z = car.z;
-
-      // Exact AABB collision check (slightly forgiving margin so close gaps feel awesome!)
-      const dx = Math.abs(car.x - px);
-      const dz = Math.abs(car.z - 0);
-      const hitW = car.halfW + PLAYER_HALF_W - 0.16;
-      const hitL = car.halfL + PLAYER_HALF_L - 0.25;
-
-      if (dx < hitW && dz < hitL) {
-        crashGameOver();
-        return;
-      }
-
-      // Close-Call Detection right as the traffic car passes the player's bumper cleanly!
-      if (!car.passed && car.z > car.halfL + 0.3) {
-        car.passed = true;
-        const edgeGap = dx - (car.halfW + PLAYER_HALF_W);
-        if (edgeGap < 1.48) {
-          closeCalls += 1;
-          const isDouble = elapsed - lastCloseCallTime < 0.55;
-          const isRazor = edgeGap < 0.58;
-          lastCloseCallTime = elapsed;
-          comboTimer = 4.6;
-          combo += 1;
-          if (combo > maxCombo) maxCombo = combo;
-
-          const baseBonus = isDouble ? 420 : isRazor ? 260 : 150;
-          const gained = Math.round(baseBonus * combo * speedMult);
-          scoreFloat += gained;
-          score = Math.floor(scoreFloat);
-
-          // Refill Nitro on every close gap!
-          nitro = Math.min(100, nitro + (isDouble ? 34 : isRazor ? 26 : 18));
-          shakeMag = Math.max(shakeMag, isDouble ? 0.34 : 0.18);
-
-          const sparkX = (px + car.x) * 0.5;
-          spawnSparks(sparkX, 0.75, 0.5, isDouble ? 28 : 16, isDouble ? 0x38bdf8 : 0xfbbf24);
-          sfxCloseCall(combo, isDouble, isRazor);
-
-          if (isDouble) {
-            showCallout(`DOUBLE GAP!! +${gained.toLocaleString('en-GB')} (x${combo})`, 'cyan');
-          } else if (isRazor) {
-            showCallout(`RAZOR CLOSE CALL! +${gained.toLocaleString('en-GB')} (x${combo})`, 'gold');
-          } else {
-            showCallout(`CLOSE CALL! +${gained.toLocaleString('en-GB')} (x${combo})`, 'amber');
-          }
+      if (comboTimer > 0) {
+        comboTimer -= dt;
+        if (comboTimer <= 0 && combo > 1) {
+          combo = 1;
         }
       }
 
-      // Recycle past camera
-      if (car.z > 24) {
-        scene.remove(car.mesh);
-        traffic.splice(i, 1);
+      // 1. Speed, Nitro Boost & Braking Physics (frame-rate independent exponential smoothing)
+      const baseCruiseMph = Math.min(168, 114 + elapsed * 0.65);
+      isBraking = keys.brake;
+      isBoosting = keys.nitro && !isBraking && nitro > 1;
+
+      let targetMph = baseCruiseMph;
+      if (isBoosting) {
+        targetMph = Math.min(220, baseCruiseMph + 58);
+        nitro = Math.max(0, nitro - 25 * dt);
+      } else if (isBraking) {
+        targetMph = Math.max(76, baseCruiseMph - 44);
+        nitro = Math.min(100, nitro + 8 * dt);
+      } else {
+        nitro = Math.min(100, nitro + 4.8 * dt);
       }
-    }
 
-    updateEngineAudio(pSpeedMph, isBoosting, true);
-    updateHud();
-  };
+      pSpeedMph = THREE.MathUtils.damp(pSpeedMph, targetMph, isBoosting ? 5.2 : isBraking ? 6.8 : 3.2, dt);
+      if (pSpeedMph > topSpeedMph) topSpeedMph = pSpeedMph;
 
-  // =========================================================================
-  // VISUAL DRAW LOOP (60-120fps Chase Cam, FOV Warp, Speed Streaks & Body Roll)
-  // =========================================================================
-  const drawFrame = (dt, nowSec) => {
-    if (state === 'title') {
-      // Smooth motorway cruise demo behind the title overlay
-      const demoDz = 118 * MPH_TO_WORLD * dt;
-      roadTex.offset.y -= demoDz * 0.068;
+      // 2. Silky-Smooth Progressive Lateral Steering (No twitchiness, instant precision!)
+      const steerInput = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+      const maxLatSpeed = 13.8 + (pSpeedMph - 110) * 0.025;
+      const targetLatVel = steerInput * maxLatSpeed;
+      // Faster snap when counter-steering or releasing; buttery glide into the gap!
+      const steerResponse = steerInput === 0 ? 13.5 : Math.sign(steerInput) !== Math.sign(pLatVel) ? 18.0 : 10.5;
+      pLatVel = THREE.MathUtils.damp(pLatVel, targetLatVel, steerResponse, dt);
+
+      px += pLatVel * dt;
+      if (px < -ROAD_HALF_DRIVE) {
+        px = -ROAD_HALF_DRIVE;
+        pLatVel = Math.max(0, -pLatVel * 0.18);
+      } else if (px > ROAD_HALF_DRIVE) {
+        px = ROAD_HALF_DRIVE;
+        pLatVel = Math.min(0, -pLatVel * 0.18);
+      }
+
+      // 3. Distance & Survival Score Accumulation
+      distanceMiles += (pSpeedMph / 3600) * dt;
+      const speedMult = pSpeedMph >= 185 ? 2.5 : pSpeedMph >= 150 ? 1.8 : pSpeedMph >= 125 ? 1.3 : 1.0;
+      scoreFloat += pSpeedMph * 0.56 * speedMult * dt;
+      score = Math.floor(scoreFloat);
+
+      // 4. Scroll Endless Motorway World Elements smoothly every single monitor refresh!
+      const worldDz = pSpeedMph * MPH_TO_WORLD * dt;
+      roadTex.offset.y -= worldDz * 0.05;
+      roadRoughTex.offset.y = roadTex.offset.y;
+
+      for (const lamp of lampPairs) {
+        lamp.position.z += worldDz;
+        if (lamp.position.z > 28) lamp.position.z -= LAMP_COUNT * LAMP_SPACING;
+      }
+      for (const g of gantries) {
+        g.position.z += worldDz;
+        if (g.position.z > 25) g.position.z -= 102 * gantries.length;
+      }
+      for (const b of buildings) {
+        b.position.z += worldDz * 0.68;
+        if (b.position.z > 32) b.position.z -= 32 * 10.5;
+      }
+
+      // 5. Spawn Traffic Waves
+      spawnTimer -= dt;
+      if (spawnTimer <= 0) {
+        spawnTrafficWave();
+        const cadence = Math.max(0.46, 1.1 - Math.min(0.54, elapsed * 0.007) - (isBoosting ? 0.14 : 0));
+        spawnTimer = cadence * (0.85 + Math.random() * 0.3);
+      }
+
+      // 6. Update Traffic, Collision Detection & CLOSE CALL / DOUBLE GAP Bonuses
+      for (let i = traffic.length - 1; i >= 0; i -= 1) {
+        const car = traffic[i];
+        const relMph = Math.max(14, pSpeedMph - car.speedMph);
+        car.z += relMph * MPH_TO_WORLD * dt;
+        car.mesh.position.z = car.z;
+
+        const dx = Math.abs(car.x - px);
+        const dz = Math.abs(car.z);
+        const hitW = car.halfW + PLAYER_HALF_W - 0.17;
+        const hitL = car.halfL + PLAYER_HALF_L - 0.26;
+
+        if (dx < hitW && dz < hitL) {
+          crashGameOver();
+          break;
+        }
+
+        if (!car.passed && car.z > car.halfL + 0.3) {
+          car.passed = true;
+          const edgeGap = dx - (car.halfW + PLAYER_HALF_W);
+          if (edgeGap < 1.52) {
+            closeCalls += 1;
+            const isDouble = elapsed - lastCloseCallTime < 0.58;
+            const isRazor = edgeGap < 0.6;
+            lastCloseCallTime = elapsed;
+            comboTimer = COMBO_MAX_TIME;
+            combo += 1;
+            if (combo > maxCombo) maxCombo = combo;
+
+            const baseBonus = isDouble ? 420 : isRazor ? 260 : 150;
+            const gained = Math.round(baseBonus * combo * speedMult);
+            scoreFloat += gained;
+            score = Math.floor(scoreFloat);
+
+            nitro = Math.min(100, nitro + (isDouble ? 34 : isRazor ? 26 : 18));
+            shakeMag = Math.max(shakeMag, isDouble ? 0.32 : 0.16);
+
+            const sparkX = (px + car.x) * 0.5;
+            spawnSparks(sparkX, 0.78, 0.5, isDouble ? 30 : 18, isDouble ? 0x38bdf8 : 0xfbbf24);
+            sfxCloseCall(combo, isDouble, isRazor);
+
+            if (isDouble) {
+              showCallout(`DOUBLE GAP!! +${gained.toLocaleString('en-GB')} (x${combo})`, 'cyan');
+            } else if (isRazor) {
+              showCallout(`RAZOR CLOSE CALL! +${gained.toLocaleString('en-GB')} (x${combo})`, 'gold');
+            } else {
+              showCallout(`CLOSE CALL! +${gained.toLocaleString('en-GB')} (x${combo})`, 'amber');
+            }
+          }
+        }
+
+        if (car.z > 26) {
+          scene.remove(car.mesh);
+          traffic.splice(i, 1);
+        }
+      }
+
+      updateEngineAudio(pSpeedMph, isBoosting, state === 'playing');
+      updateHud();
+    } else if (state === 'title') {
+      // Smooth twilight cruise showcase behind the title card
+      const demoDz = 116 * MPH_TO_WORLD * dt;
+      roadTex.offset.y -= demoDz * 0.05;
+      roadRoughTex.offset.y = roadTex.offset.y;
       for (const lamp of lampPairs) {
         lamp.position.z += demoDz;
         if (lamp.position.z > 28) lamp.position.z -= LAMP_COUNT * LAMP_SPACING;
       }
       for (const g of gantries) {
         g.position.z += demoDz;
-        if (g.position.z > 25) g.position.z -= 96 * gantries.length;
+        if (g.position.z > 25) g.position.z -= 102 * gantries.length;
       }
       for (const b of buildings) {
-        b.position.z += demoDz * 0.72;
-        if (b.position.z > 30) b.position.z -= 28 * 11;
+        b.position.z += demoDz * 0.68;
+        if (b.position.z > 32) b.position.z -= 32 * 10.5;
       }
-      px = Math.sin(nowSec * 0.7) * 3.6;
-      pLatVel = Math.cos(nowSec * 0.7) * 2.5;
-      pSpeedMph = 118;
+      px = Math.sin(nowSec * 0.65) * 3.5;
+      pLatVel = Math.cos(nowSec * 0.65) * 2.3;
+      pSpeedMph = 116;
+      isBoosting = false;
+      isBraking = false;
       updateEngineAudio(0, false, false);
     }
 
+    // Hero Car Suspension Physics (Smooth Yaw, Body Roll & Acceleration Squat / Brake Dive!)
     playerRoot.position.x = px;
-    // Crisp turn-in yaw + realistic suspension body roll as you gap traffic!
-    playerBody.rotation.y = THREE.MathUtils.clamp(-pLatVel * 0.022, -0.26, 0.26);
-    playerBody.rotation.z = THREE.MathUtils.clamp(pLatVel * 0.014, -0.18, 0.18);
+    const targetYaw = THREE.MathUtils.clamp(-pLatVel * 0.02, -0.22, 0.22);
+    const targetRoll = THREE.MathUtils.clamp(pLatVel * 0.013, -0.15, 0.15);
+    const targetPitch = isBoosting ? 0.035 : isBraking ? -0.04 : 0;
+    playerBody.rotation.y = THREE.MathUtils.damp(playerBody.rotation.y, targetYaw, 12, dt);
+    playerBody.rotation.z = THREE.MathUtils.damp(playerBody.rotation.z, targetRoll, 11, dt);
+    pPitch = THREE.MathUtils.damp(pPitch, targetPitch, 9, dt);
+    playerBody.rotation.x = pPitch;
 
-    // Spin wheels & flare Nitro exhaust flames + Brake lights
+    // Spin forged alloy wheels & flare Nitro exhaust flames + Brake lights
     pWheels.forEach((w) => {
-      w.rotation.x -= pSpeedMph * dt * 0.25;
+      w.rotation.x -= pSpeedMph * dt * 0.26;
     });
-    pTailMat.emissiveIntensity = isBraking ? 4.2 : 1.5;
+    pTailMat.emissiveIntensity = isBraking ? 4.8 : 1.85;
+    pTailGlow.scale.setScalar(isBraking ? 1.38 : 1.0);
+    highBrakeMat.color.setHex(isBraking ? 0xff4d6d : 0x550c18);
 
-    const targetFlameOpacity = isBoosting ? 0.9 : 0;
-    nitroFlameMat.opacity = THREE.MathUtils.damp(nitroFlameMat.opacity, targetFlameOpacity, 14, dt);
-    const fScale = 0.85 + Math.sin(nowSec * 45) * 0.28;
-    nitroFlames.forEach((f) => f.scale.set(1, fScale, 1));
+    const targetFlameOpacity = isBoosting ? 0.94 : 0;
+    nitroFlameOuterMat.opacity = THREE.MathUtils.damp(nitroFlameOuterMat.opacity, targetFlameOpacity, 16, dt);
+    nitroFlameCoreMat.opacity = THREE.MathUtils.damp(nitroFlameCoreMat.opacity, targetFlameOpacity, 16, dt);
+    nitroLight.intensity = THREE.MathUtils.damp(nitroLight.intensity, isBoosting ? 18 : 0, 14, dt);
+    const fScale = 0.85 + Math.sin(nowSec * 52) * 0.3;
+    nitroFlames.forEach((f) => f.scale.set(1, 1, fScale));
 
     // Wind Speed Streaks at high speed
-    const streakIntensity = THREE.MathUtils.clamp((pSpeedMph - 135) / 70, 0, 1);
-    streakMat.opacity = state === 'playing' ? streakIntensity * 0.45 : 0;
+    const streakIntensity = THREE.MathUtils.clamp((pSpeedMph - 132) / 72, 0, 1);
+    streakMat.opacity = state === 'playing' ? streakIntensity * 0.5 : 0;
     if (streakMat.opacity > 0.01) {
-      const sz = pSpeedMph * MPH_TO_WORLD * 1.35 * dt;
+      const sz = pSpeedMph * MPH_TO_WORLD * 1.4 * dt;
       for (const s of streaks) {
         s.position.z += sz;
-        if (s.position.z > 10) s.position.z = -85 - Math.random() * 20;
+        if (s.position.z > 10) s.position.z = -90 - Math.random() * 20;
       }
     }
 
@@ -1331,28 +2026,33 @@
     }
     if (dirtySparks) sparkGeo.attributes.position.needsUpdate = true;
 
-    // Dynamic Chase Camera + Speed FOV Warp + Impact Shake
+    // Cinematic Chase Camera + Speed FOV Warp + Subtle Lane-Carve Dutch Roll + Impact Shake
     shakeMag = Math.max(0, shakeMag - dt * 2.8);
-    const sx = shakeMag > 0 && !prefersReduced ? (Math.random() - 0.5) * shakeMag * 0.55 : 0;
-    const sy = shakeMag > 0 && !prefersReduced ? (Math.random() - 0.5) * shakeMag * 0.45 : 0;
+    const sx = shakeMag > 0 && !prefersReduced ? (Math.random() - 0.5) * shakeMag * 0.5 : 0;
+    const sy = shakeMag > 0 && !prefersReduced ? (Math.random() - 0.5) * shakeMag * 0.42 : 0;
 
-    const targetFov = 58 + THREE.MathUtils.clamp((pSpeedMph - 95) / 115, 0, 1) * 19;
-    if (Math.abs(camera.fov - targetFov) > 0.05) {
-      camera.fov = THREE.MathUtils.damp(camera.fov, targetFov, 6, dt);
+    const targetFov = 56 + THREE.MathUtils.clamp((pSpeedMph - 95) / 115, 0, 1) * 20;
+    if (Math.abs(camera.fov - targetFov) > 0.04) {
+      camera.fov = THREE.MathUtils.damp(camera.fov, targetFov, 7, dt);
       camera.updateProjectionMatrix();
     }
 
     const narrow = window.innerWidth < 680;
-    const targetCamZ = (narrow ? 8.8 : 7.8) + (isBoosting ? 0.65 : 0);
-    const targetCamY = narrow ? 3.55 : 3.15;
+    const targetCamZ = (narrow ? 8.6 : 7.5) + (isBoosting ? 0.72 : isBraking ? -0.35 : 0);
+    const targetCamY = narrow ? 3.45 : 3.0;
 
-    camera.position.x = THREE.MathUtils.damp(camera.position.x, px * 0.78, 8.5, dt) + sx;
-    camera.position.y = THREE.MathUtils.damp(camera.position.y, targetCamY, 6, dt) + sy;
-    camera.position.z = THREE.MathUtils.damp(camera.position.z, targetCamZ, 6, dt);
-    camera.lookAt(px * 0.85, 0.72, -32);
+    camera.position.x = THREE.MathUtils.damp(camera.position.x, px * 0.8, 9.5, dt) + sx;
+    camera.position.y = THREE.MathUtils.damp(camera.position.y, targetCamY, 7, dt) + sy;
+    camera.position.z = THREE.MathUtils.damp(camera.position.z, targetCamZ, 7, dt);
+    camera.lookAt(px * 0.88, 0.84, -34);
 
-    if (composer) composer.render();
-    else renderer.render(scene, camera);
+    if (!prefersReduced) {
+      const targetCamRoll = THREE.MathUtils.clamp(-pLatVel * 0.0024, -0.032, 0.032);
+      camRoll = THREE.MathUtils.damp(camRoll, targetCamRoll, 8, dt);
+      camera.rotation.z += camRoll;
+    }
+
+    renderer.render(scene, camera);
   };
 
   // =========================================================================
@@ -1364,8 +2064,6 @@
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     renderer.setSize(w, h);
-    if (!composer) setupComposer(w, h);
-    else composer.setSize(w, h);
   };
   onResize();
   window.addEventListener('resize', onResize, { passive: true });
@@ -1511,10 +2209,8 @@
   }
 
   // =========================================================================
-  // FIXED-TIMESTEP LOOP (60Hz)
+  // NATIVE MONITOR-REFRESH LOOP (Butter-Smooth 60 / 120 / 144 / 240 FPS!)
   // =========================================================================
-  const FIXED_DT = 1 / 60;
-  let acc = 0;
   let lastTs = performance.now();
 
   updateHud();
@@ -1522,15 +2218,10 @@
   fetchLeaderboard();
 
   const loop = (now) => {
-    const rawDt = Math.min(0.05, Math.max(0, (now - lastTs) / 1000));
+    const dt = Math.min(0.033, Math.max(0.001, (now - lastTs) / 1000));
     lastTs = now;
     if (!document.hidden) {
-      acc += rawDt;
-      while (acc >= FIXED_DT) {
-        updatePhysics(FIXED_DT);
-        acc -= FIXED_DT;
-      }
-      drawFrame(rawDt, now * 0.001);
+      stepAndDraw(dt, now * 0.001);
     } else {
       updateEngineAudio(0, false, false);
     }
