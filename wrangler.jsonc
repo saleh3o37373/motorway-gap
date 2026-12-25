@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "motorway-gap",
+  "main": "src/index.tsx",
+  "compatibility_date": "2025-04-01",
+  "workers_dev": true,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "motorway-gap-db",
+      "database_id": "9c89b994-3c64-4d80-9e1f-7ca02920aa3f",
+      "migrations_dir": "migrations"
+    }
+  ]
+}
