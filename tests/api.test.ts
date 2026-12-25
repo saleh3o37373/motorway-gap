@@ -170,6 +170,7 @@ describe('MOTORWAY GAP HTTP API', () => {
     const res = await app.request('/', {}, env);
     expect(res.status).toBe(200);
     expect(res.headers.get('X-Frame-Options')).toBe('DENY');
+    expect(res.headers.get('X-Robots-Tag')).toBe('noindex, nofollow');
     expect(res.headers.get('Content-Security-Policy')).toContain("script-src 'self'");
     const html = await res.text();
     expect(html).toContain('/vendor/three.min.js');

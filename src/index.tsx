@@ -13,11 +13,13 @@ app.use('*', async (c, next) => {
   c.header('X-Content-Type-Options', 'nosniff');
   c.header('X-Frame-Options', 'DENY');
   c.header('Referrer-Policy', 'strict-origin-when-cross-origin');
+  c.header('X-Robots-Tag', 'noindex, nofollow');
 });
 
 app.get('/health', (c) => c.json({ ok: true, service: 'motorway-gap' }));
 
 app.get('/api/leaderboard', async (c) => {
+  c.header('Cache-Control', 'no-store');
   const [topRes, countRow] = await Promise.all([
     c.env.DB.prepare(
       `SELECT id, player_name, score, close_calls, top_speed_mph, distance_tenths, max_combo, car_spec, created_at
