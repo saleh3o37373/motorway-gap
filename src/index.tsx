@@ -104,10 +104,10 @@ app.get('/', (c) => {
         <title>MOTORWAY GAP — 3D High-Speed Traffic Cut-Up</title>
         <meta
           name="description"
-          content="Carve down a sweeping 4-lane twilight UK motorway at up to 245 MPH. Thread razor-thin Close Calls for Slipstream Speed Surges, combo multipliers, and global Cloudflare D1 rankings!"
+          content="Carve down a sweeping 4-lane twilight UK motorway at up to 245 MPH. Enter your driver name, thread Close Calls for Slipstream Speed Surges, and claim #1 on the live leaderboard!"
         />
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-        <link rel="stylesheet" href="/styles.css?v=6" />
+        <link rel="stylesheet" href="/styles.css?v=7" />
       </head>
       <body>
         <main id="shell" class="shell" data-mode="boot">
@@ -166,132 +166,171 @@ app.get('/', (c) => {
             </div>
           </div>
 
-          {/* Forza / GT7 Live 3D Rolling Showroom Menu (No Center Modal Blur!) */}
-          <section id="showroom-panel" class="showroom" aria-label="Motorway Gap Showroom Menu">
-            <div class="showroom-scrim" aria-hidden="true" />
+          {/* AAA Live 3D Showroom Menu — Floating Broadcast Header + Bottom Cockpit Launch Bar */}
+          <section id="showroom-panel" class="showroom" aria-label="Motorway Gap Main Menu">
+            <div class="showroom-vignette" aria-hidden="true" />
 
-            <div class="showroom-util">
-              <button
-                type="button"
-                id="btn-showroom-mute"
-                class="icon-btn"
-                aria-pressed="false"
-                aria-label="Toggle audio"
-              >
-                SFX ON
-              </button>
-            </div>
-
-            <div class="showroom-left">
-              <div class="sr-kicker">
+            {/* Top Minimal Broadcast Bar */}
+            <div class="sr-topbar">
+              <div class="sr-loc-pill">
                 <span class="sr-live-dot" aria-hidden="true" />
-                <span>M1 NORTH · LONDON–LEEDS · 4-LANE CUT-UP</span>
-              </div>
-
-              <h1 class="sr-title">
-                <span class="sr-title-top">MOTORWAY</span>
-                <span class="sr-title-accent">GAP</span>
-              </h1>
-              <div class="sr-rule" aria-hidden="true" />
-
-              <p class="sr-tagline">
-                Weave at up to <strong>245 MPH</strong>. Thread razor-thin passes for{' '}
-                <strong>SLIPSTREAM SPEED SURGES</strong> &amp; huge combo multipliers.
-              </p>
-
-              {/* Live #1 World Record Badge from Cloudflare D1 */}
-              <button
-                type="button"
-                id="wr-pill"
-                class="wr-pill"
-                aria-label="View Global Top 15 Leaderboard"
-              >
-                <span class="wr-tag">#1 WR</span>
-                <span id="wr-spec-dot" class="spec-dot spec-dot--crimson" aria-hidden="true" />
-                <strong id="wr-name" class="wr-name">
-                  SYNCING GRID…
-                </strong>
-                <span id="wr-score" class="wr-score">
-                  —
+                <span class="sr-loc-badge">M1</span>
+                <span class="sr-loc-txt">TWILIGHT EXPRESSWAY</span>
+                <span class="sr-loc-sep" aria-hidden="true" />
+                <span id="sr-total-runs" class="sr-loc-runs">
+                  LIVE GRID
                 </span>
-                <span id="wr-speed" class="wr-speed" />
-              </button>
-
-              {/* Single-Row 4-Column Exterior Paint Garage */}
-              <div class="garage-block" role="group" aria-label="Car paint spec">
-                <div class="garage-head">
-                  <span>EXTERIOR SPEC</span>
-                  <span id="garage-active-name" class="garage-active-name">
-                    ROSSO CORSA
-                  </span>
-                </div>
-                <div class="garage-grid">
-                  <button
-                    type="button"
-                    class="spec-tile is-active"
-                    data-car-spec="crimson"
-                    aria-label="Rosso Corsa"
-                  >
-                    <span class="tile-swatch swatch--crimson" />
-                    <span class="tile-code">RC</span>
-                  </button>
-                  <button
-                    type="button"
-                    class="spec-tile"
-                    data-car-spec="midnight"
-                    aria-label="Sapphire GT"
-                  >
-                    <span class="tile-swatch swatch--midnight" />
-                    <span class="tile-code">SG</span>
-                  </button>
-                  <button
-                    type="button"
-                    class="spec-tile"
-                    data-car-spec="emerald"
-                    aria-label="Aston Emerald"
-                  >
-                    <span class="tile-swatch swatch--emerald" />
-                    <span class="tile-code">AE</span>
-                  </button>
-                  <button
-                    type="button"
-                    class="spec-tile"
-                    data-car-spec="sunset"
-                    aria-label="Papaya Gold"
-                  >
-                    <span class="tile-swatch swatch--sunset" />
-                    <span class="tile-code">PG</span>
-                  </button>
-                </div>
               </div>
 
-              <div class="sr-cta-row">
-                <button type="button" id="btn-play" class="cta-start">
-                  <span class="cta-label">START RUN</span>
-                  <kbd class="cta-key">SPACE</kbd>
+              <div class="sr-top-actions">
+                <button
+                  type="button"
+                  id="wr-pill"
+                  class="sr-wr-btn"
+                  aria-label="Open Live Leaderboard"
+                >
+                  <span class="wr-crown">#1</span>
+                  <span id="wr-spec-dot" class="spec-dot spec-dot--crimson" aria-hidden="true" />
+                  <strong id="wr-name" class="wr-name">
+                    SYNCING…
+                  </strong>
+                  <span id="wr-score" class="wr-score">
+                    —
+                  </span>
+                  <span class="wr-arrow">TOP 15 ↗</span>
+                </button>
+                <button
+                  type="button"
+                  id="btn-showroom-mute"
+                  class="sr-sfx-btn"
+                  aria-pressed="false"
+                  aria-label="Toggle audio"
+                >
+                  SFX ON
                 </button>
               </div>
-              <p class="sr-meta">
-                <span id="sr-total-runs">LIVE CLOUDFLARE D1 GRID</span> · 245 MPH TOP SPEED
-              </p>
             </div>
 
-            <div class="showroom-dock">
-              <div class="key-hints" aria-label="Controls">
-                <span>
-                  <kbd>A</kbd>
-                  <kbd>D</kbd> STEER
-                </span>
-                <span>
-                  <kbd>SPACE</kbd> NITRO
-                </span>
-                <span>
-                  <kbd>S</kbd> BRAKE
+            {/* Clean Editorial Title Crest (Upper Left — Unobstructed 3D Supercar Center-Right!) */}
+            <div class="sr-hero">
+              <div class="sr-eyebrow">UK 4-LANE HIGH-SPEED CUT-UP</div>
+              <h1 class="sr-title">
+                <span class="sr-title-main">MOTORWAY</span>
+                <span class="sr-title-accent">GAP</span>
+              </h1>
+              <div class="sr-accent-bar" aria-hidden="true" />
+            </div>
+
+            {/* Sleek Bottom Smoked-Glass Cockpit Launch Bar (Name Entry BEFORE Playing!) */}
+            <div class="sr-dock-wrap">
+              <form id="launch-form" class="sr-dock" novalidate>
+                {/* Zone 1: Pre-Game Driver Name Entry */}
+                <div class="dock-zone dock-zone--driver">
+                  <label for="driver-name" class="dock-label">
+                    DRIVER NAME <span class="dock-req">· LIVE LEADERBOARD</span>
+                  </label>
+                  <div class="driver-input-wrap">
+                    <svg class="driver-icon" viewBox="0 0 24 24" aria-hidden="true">
+                      <path
+                        fill="currentColor"
+                        d="M12 3C7.8 3 4.5 6.1 4.5 10.2V14c0 1.4.8 2.6 2 3.2l2.3 1.1c.6.3 1.2.4 1.9.4h2.6c.7 0 1.3-.1 1.9-.4l2.3-1.1c1.2-.6 2-1.8 2-3.2v-3.8C19.5 6.1 16.2 3 12 3zm5.2 9.4h-7.8c-.7 0-1.3-.6-1.3-1.3v-.7c0-.7.6-1.3 1.3-1.3h7.8v3.3z"
+                      />
+                    </svg>
+                    <input
+                      id="driver-name"
+                      name="playerName"
+                      type="text"
+                      required
+                      minlength={2}
+                      maxlength={20}
+                      placeholder="ENTER YOUR NAME..."
+                      class="driver-input"
+                      autocomplete="nickname"
+                    />
+                  </div>
+                  <p id="name-error" class="name-error" aria-live="polite" />
+                </div>
+
+                <div class="dock-divider" aria-hidden="true" />
+
+                {/* Zone 2: Live 3D Exterior Paint Spec */}
+                <div class="dock-zone dock-zone--garage" role="group" aria-label="Car paint spec">
+                  <div class="dock-label-row">
+                    <span class="dock-label">PAINT SPEC</span>
+                    <span id="garage-active-name" class="garage-active-name">
+                      ROSSO CORSA
+                    </span>
+                  </div>
+                  <div class="paint-pills">
+                    <button
+                      type="button"
+                      class="paint-orb is-active"
+                      data-car-spec="crimson"
+                      aria-label="Rosso Corsa"
+                      title="Rosso Corsa"
+                    >
+                      <span class="orb-core swatch--crimson" />
+                    </button>
+                    <button
+                      type="button"
+                      class="paint-orb"
+                      data-car-spec="midnight"
+                      aria-label="Sapphire GT"
+                      title="Sapphire GT"
+                    >
+                      <span class="orb-core swatch--midnight" />
+                    </button>
+                    <button
+                      type="button"
+                      class="paint-orb"
+                      data-car-spec="emerald"
+                      aria-label="Aston Emerald"
+                      title="Aston Emerald"
+                    >
+                      <span class="orb-core swatch--emerald" />
+                    </button>
+                    <button
+                      type="button"
+                      class="paint-orb"
+                      data-car-spec="sunset"
+                      aria-label="Papaya Gold"
+                      title="Papaya Gold"
+                    >
+                      <span class="orb-core swatch--sunset" />
+                    </button>
+                  </div>
+                </div>
+
+                <div class="dock-divider" aria-hidden="true" />
+
+                {/* Zone 3: Launch Drive CTA */}
+                <div class="dock-zone dock-zone--cta">
+                  <button type="submit" id="btn-play" class="cta-launch">
+                    <span class="cta-launch-text">DRIVE NOW</span>
+                    <span class="cta-launch-arrow" aria-hidden="true">
+                      →
+                    </span>
+                  </button>
+                </div>
+              </form>
+
+              <div class="sr-substrip">
+                <div class="substrip-keys">
+                  <span>
+                    <kbd>A</kbd>
+                    <kbd>D</kbd> STEER
+                  </span>
+                  <span>
+                    <kbd>SPACE</kbd> NITRO
+                  </span>
+                  <span>
+                    <kbd>S</kbd> BRAKE
+                  </span>
+                </div>
+                <span class="substrip-tip">
+                  Close calls boost speed up to 245 MPH · Best score saves automatically
                 </span>
               </div>
-              <button type="button" id="btn-ov-board" class="dock-board-btn">
-                GLOBAL TOP 15 ↗
-              </button>
             </div>
           </section>
 
@@ -300,7 +339,7 @@ app.get('/', (c) => {
             <div class="hud-left-stack">
               <div class="brand-chip">
                 <span class="m-badge">M1</span>
-                <span class="brand-mini">
+                <span id="hud-driver-tag" class="brand-mini">
                   MOTORWAY <span>GAP</span>
                 </span>
               </div>
@@ -467,23 +506,28 @@ app.get('/', (c) => {
                   RESTART
                 </button>
                 <button type="button" id="btn-pause-showroom" class="btn btn-ghost">
-                  SHOWROOM
+                  MENU
                 </button>
               </div>
             </div>
           </section>
 
-          {/* Split Cinematic Game Over Debrief + Live Global Top 15 */}
+          {/* Split Game Over Debrief — Auto-Saved Score + Live Global Top 15 */}
           <section id="gameover-overlay" class="debrief-overlay" aria-label="Run Debrief">
             <div class="debrief-grid">
               <div class="debrief-card">
                 <div class="debrief-stripe" aria-hidden="true" />
-                <p class="debrief-eyebrow">RUN TERMINATED // M1 DEBRIEF</p>
+                <div class="debrief-driver-row">
+                  <span class="debrief-eyebrow">RUN COMPLETE</span>
+                  <span id="go-driver-pill" class="driver-pill">
+                    DRIVER
+                  </span>
+                </div>
                 <h2 class="debrief-title">
                   TOTALLED<span> //</span>
                 </h2>
                 <div id="go-rank-badge" class="rank-badge">
-                  CALCULATING RANK…
+                  SAVING TO LIVE LEADERBOARD…
                 </div>
 
                 <div class="hero-score-block">
@@ -512,74 +556,14 @@ app.get('/', (c) => {
                   </div>
                 </div>
 
-                <div class="debrief-specs" role="group" aria-label="Change paint spec">
-                  <button
-                    type="button"
-                    class="spec-tile is-active"
-                    data-car-spec="crimson"
-                    aria-label="Rosso Corsa"
-                  >
-                    <span class="tile-swatch swatch--crimson" />
-                    <span class="tile-code">RC</span>
-                  </button>
-                  <button
-                    type="button"
-                    class="spec-tile"
-                    data-car-spec="midnight"
-                    aria-label="Sapphire GT"
-                  >
-                    <span class="tile-swatch swatch--midnight" />
-                    <span class="tile-code">SG</span>
-                  </button>
-                  <button
-                    type="button"
-                    class="spec-tile"
-                    data-car-spec="emerald"
-                    aria-label="Aston Emerald"
-                  >
-                    <span class="tile-swatch swatch--emerald" />
-                    <span class="tile-code">AE</span>
-                  </button>
-                  <button
-                    type="button"
-                    class="spec-tile"
-                    data-car-spec="sunset"
-                    aria-label="Papaya Gold"
-                  >
-                    <span class="tile-swatch swatch--sunset" />
-                    <span class="tile-code">PG</span>
-                  </button>
-                </div>
-
-                <form id="score-form" class="score-form">
-                  <label for="driver-name" class="score-label">
-                    LOCK DRIVER TAG ONTO GLOBAL D1 GRID
-                  </label>
-                  <div class="score-row">
-                    <input
-                      id="driver-name"
-                      name="playerName"
-                      type="text"
-                      required
-                      minlength={2}
-                      maxlength={20}
-                      placeholder="M1_DEMON"
-                      class="name-input"
-                      autocomplete="nickname"
-                    />
-                    <button type="submit" id="btn-submit" class="btn btn-accent">
-                      LOCK SCORE
-                    </button>
-                  </div>
-                  <p id="submit-status" class="submit-status" aria-live="polite" />
-                </form>
+                <p id="submit-status" class="submit-status" aria-live="polite" />
 
                 <div class="debrief-actions">
                   <button type="button" id="btn-retry" class="btn btn-primary">
                     RUN IT BACK <kbd class="btn-kbd">R</kbd>
                   </button>
                   <button type="button" id="btn-showroom" class="btn btn-ghost">
-                    SHOWROOM
+                    CHANGE NAME / MENU
                   </button>
                 </div>
               </div>
@@ -587,8 +571,8 @@ app.get('/', (c) => {
               <div class="debrief-board">
                 <div class="board-panel-head">
                   <div>
-                    <span class="debrief-eyebrow">CLOUDFLARE D1 LIVE STANDINGS</span>
-                    <h3>GLOBAL TOP 15</h3>
+                    <span class="debrief-eyebrow">LIVE CLOUDFLARE D1 STANDINGS</span>
+                    <h3>WHO HAS THE BEST SCORE</h3>
                   </div>
                   <span id="go-lb-meta" class="lb-count">
                     SYNCING…
@@ -624,7 +608,7 @@ app.get('/', (c) => {
               <div class="modal-head">
                 <div>
                   <p class="debrief-eyebrow">LIVE CLOUDFLARE D1 STANDINGS</p>
-                  <h2>GLOBAL TOP 15 DRIVERS</h2>
+                  <h2>TOP 15 DRIVERS</h2>
                 </div>
                 <button type="button" id="btn-close-board" class="pill-btn">
                   CLOSE ✕
@@ -658,7 +642,7 @@ app.get('/', (c) => {
         </main>
 
         <script src="/vendor/three.min.js" defer />
-        <script src="/game.js?v=6" defer />
+        <script src="/game.js?v=7" defer />
       </body>
     </html>
   );

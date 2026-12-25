@@ -70,6 +70,7 @@
   const touchBrake = document.getElementById('touch-brake');
 
   const goRankBadgeEl = document.getElementById('go-rank-badge');
+  const goDriverPillEl = document.getElementById('go-driver-pill');
   const goScoreEl = document.getElementById('go-score');
   const goCloseEl = document.getElementById('go-close');
   const goMphEl = document.getElementById('go-mph');
@@ -77,9 +78,10 @@
   const goDistEl = document.getElementById('go-dist');
   const goLbMetaEl = document.getElementById('go-lb-meta');
   const goLbBodyEl = document.getElementById('go-lb-body');
-  const scoreForm = document.getElementById('score-form');
+  const launchForm = document.getElementById('launch-form');
   const driverInput = document.getElementById('driver-name');
-  const btnSubmit = document.getElementById('btn-submit');
+  const nameErrorEl = document.getElementById('name-error');
+  const hudDriverTagEl = document.getElementById('hud-driver-tag');
   const submitStatusEl = document.getElementById('submit-status');
 
   const boardModal = document.getElementById('board-modal');
@@ -459,9 +461,9 @@
       composer.addPass(new THREE.RenderPass(scene, camera));
       bloomPass = new THREE.UnrealBloomPass(
         new THREE.Vector2(Math.max(128, Math.floor(w * 0.5)), Math.max(128, Math.floor(h * 0.5))),
-        0.42, // crisp neon/taillight halos
-        0.38,
-        0.88 // blooms ONLY HDR (>1.0) emissives so car paint stays razor sharp!
+        0.32, // crisp neon/taillight halos without blowing out wet tarmac
+        0.36,
+        1.05 // blooms strictly HDR emissives (tails, LEDs, cat's-eyes, sun)
       );
       composer.addPass(bloomPass);
       composer.addPass(new THREE.OutputPass());
@@ -545,8 +547,8 @@
   const hemiLight = new THREE.HemisphereLight(0x9ab0e8, 0x26182c, 1.05);
   scene.add(hemiLight);
 
-  const sunsetKey = new THREE.DirectionalLight(0xffb470, 2.25);
-  sunsetKey.position.set(18, 20, -48);
+  const sunsetKey = new THREE.DirectionalLight(0xffb470, 1.48);
+  sunsetKey.position.set(18, 22, -48);
   scene.add(sunsetKey);
 
   const rimFill = new THREE.DirectionalLight(0x88ccff, 0.92);
@@ -755,16 +757,16 @@
     rctx.fillRect(0, 0, 256, 256);
     [38, 98, 158, 218].forEach((lx) => {
       const rg = rctx.createLinearGradient(lx - 22, 0, lx + 22, 0);
-      rg.addColorStop(0, '#b8b8b8');
-      rg.addColorStop(0.32, '#2a2a2a');
-      rg.addColorStop(0.5, '#525252');
-      rg.addColorStop(0.68, '#2a2a2a');
-      rg.addColorStop(1, '#b8b8b8');
+      rg.addColorStop(0, '#c2c2c2');
+      rg.addColorStop(0.32, '#484848');
+      rg.addColorStop(0.5, '#686868');
+      rg.addColorStop(0.68, '#484848');
+      rg.addColorStop(1, '#c2c2c2');
       rctx.fillStyle = rg;
       rctx.fillRect(lx - 22, 0, 44, 256);
     });
     for (let i = 0; i < 800; i += 1) {
-      rctx.fillStyle = Math.random() > 0.5 ? '#3c3c3c' : '#969696';
+      rctx.fillStyle = Math.random() > 0.5 ? '#545454' : '#9c9c9c';
       rctx.fillRect(Math.random() * 256, Math.random() * 256, 3, 7);
     }
     const roughTex = new THREE.CanvasTexture(rc);
@@ -780,9 +782,9 @@
     new THREE.MeshStandardMaterial({
       map: roadTex,
       roughnessMap: roadRoughTex,
-      roughness: 0.92,
-      metalness: 0.08,
-      envMapIntensity: 1.35,
+      roughness: 0.96,
+      metalness: 0.06,
+      envMapIntensity: 0.92,
     })
   );
   // Subdivided along Z (128 segs) so the road bends like butter!
@@ -2890,6 +2892,100 @@
     }
   };
 
+  let activeDriverName = '';
+  const NAME_VALID_RE = /^[A-Za-z0-9 _-]+$/;
+
+  const validateAndLockDriverName = () => {
+    const raw = String(driverInput ? driverInput.value : activeDriverName)
+      .trim()
+      .replace(/\s+/g, ' ');
+    if (raw.length < 2 || raw.length > 20 || !NAME_VALID_RE.test(raw)) {
+      if (nameErrorEl) {
+        nameErrorEl.textContent =
+          raw.length < 2
+            ? 'Enter your name (2–20 chars) before driving!'
+            : 'Use letters, numbers, spaces, _ or - only.';
+      }
+      if (driverInput) {
+        driverInput.classList.remove('is-error');
+        void driverInput.offsetWidth;
+        driverInput.classList.add('is-error');
+        driverInput.focus();
+      }
+      return false;
+    }
+    activeDriverName = raw;
+    if (driverInput) {
+      driverInput.value = raw;
+      driverInput.classList.remove('is-error');
+    }
+    if (nameErrorEl) nameErrorEl.textContent = '';
+    if (hudDriverTagEl) hudDriverTagEl.textContent = raw.toUpperCase();
+    try {
+      window.localStorage.setItem('motorway_gap_tag', raw);
+    } catch {
+      // ignore
+    }
+    return true;
+  };
+
+  const autoSubmitScore = async (finalScore) => {
+    if (submitted || finalScore < 1 || !activeDriverName) return;
+    submitted = true;
+    if (goRankBadgeEl) {
+      goRankBadgeEl.textContent = `SAVING AS ${activeDriverName.toUpperCase()}…`;
+      goRankBadgeEl.className = 'rank-badge';
+    }
+    if (submitStatusEl) {
+      submitStatusEl.textContent = 'Syncing your run to the live Cloudflare D1 leaderboard…';
+      submitStatusEl.className = 'submit-status';
+    }
+
+    try {
+      const res = await fetch('/api/scores', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          playerName: activeDriverName,
+          score: finalScore,
+          closeCalls,
+          topSpeedMph: Math.round(topSpeedMph),
+          distanceTenths: Math.round(distanceMiles * 10),
+          maxCombo,
+          carSpec: selectedSpec,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not save score.');
+      leaderboardEntries = Array.isArray(data.entries) ? data.entries : leaderboardEntries;
+      totalGlobalRuns += 1;
+      updateShowroomRecord();
+      if (goRankBadgeEl) {
+        goRankBadgeEl.textContent =
+          Number(data.rank) === 1
+            ? `★ NEW #1 BEST SCORE · ${activeDriverName.toUpperCase()}`
+            : `✓ SAVED · RANKED #${data.rank} OVERALL`;
+        goRankBadgeEl.className = Number(data.rank) === 1 ? 'rank-badge is-wr' : 'rank-badge is-saved';
+      }
+      if (submitStatusEl) {
+        submitStatusEl.textContent = `Saved automatically as ${activeDriverName} — everyone with the link can see your rank!`;
+        submitStatusEl.className = 'submit-status is-ok';
+      }
+      renderLeaderboardRows(goLbBodyEl, leaderboardEntries, { highlightId: data.id });
+      renderLeaderboardRows(lbBodyEl, leaderboardEntries, { highlightId: data.id });
+    } catch (err) {
+      submitted = false;
+      if (goRankBadgeEl) {
+        goRankBadgeEl.textContent = 'COULD NOT SAVE SCORE';
+        goRankBadgeEl.className = 'rank-badge';
+      }
+      if (submitStatusEl) {
+        submitStatusEl.textContent = err instanceof Error ? err.message : 'Network error saving score.';
+        submitStatusEl.className = 'submit-status is-err';
+      }
+    }
+  };
+
   const enterShowroom = () => {
     clearTraffic();
     closeBoard();
@@ -2903,9 +2999,16 @@
     isBraking = false;
     setMode('title');
     updateEngineAudio(0, false, false, 0, 0, FIXED_DT);
+    if (driverInput) {
+      window.setTimeout(() => driverInput.focus(), 120);
+    }
   };
 
   const startRun = () => {
+    if (!validateAndLockDriverName()) return;
+    if (document.activeElement && document.activeElement.blur) {
+      document.activeElement.blur();
+    }
     ensureAudio();
     clearTraffic();
     closeBoard();
@@ -2977,7 +3080,7 @@
 
     updateRivalTracker(false);
     updateHud();
-    showCallout('GAP CLOSE FOR SPEED SURGE + BONUS!', 'cyan');
+    showCallout(`GO ${activeDriverName.toUpperCase()}! GAP CLOSE FOR SPEED SURGE!`, 'cyan');
   };
 
   const togglePause = () => {
@@ -3006,45 +3109,19 @@
     updateEngineAudio(0, false, false, 0, 0, FIXED_DT);
 
     const finalScore = Math.floor(score);
+    if (goDriverPillEl) goDriverPillEl.textContent = activeDriverName.toUpperCase() || 'DRIVER';
     if (goScoreEl) goScoreEl.textContent = finalScore.toLocaleString('en-GB');
     if (goCloseEl) goCloseEl.textContent = String(closeCalls);
     if (goMphEl) goMphEl.textContent = `${Math.round(topSpeedMph)} MPH`;
     if (goComboEl) goComboEl.textContent = `x${maxCombo}`;
     if (goDistEl) goDistEl.textContent = `${distanceMiles.toFixed(1)} mi`;
-    if (btnSubmit) btnSubmit.disabled = false;
-    if (submitStatusEl) {
-      submitStatusEl.textContent = '';
-      submitStatusEl.className = 'submit-status';
-    }
 
-    // Compute projected Global D1 Rank immediately
-    if (goRankBadgeEl) {
-      let projected = 1;
-      for (let i = 0; i < leaderboardEntries.length; i += 1) {
-        if (Number(leaderboardEntries[i].score) > finalScore) projected += 1;
-      }
-      if (projected === 1 && finalScore > 0) {
-        goRankBadgeEl.textContent = '★ NEW #1 WORLD RECORD PACE';
-        goRankBadgeEl.className = 'rank-badge is-wr';
-      } else if (projected <= 15 && finalScore > 0) {
-        goRankBadgeEl.textContent = `PROJECTED #${projected} WORLDWIDE`;
-        goRankBadgeEl.className = 'rank-badge';
-      } else {
-        const cutoff =
-          leaderboardEntries.length >= 15 ? Number(leaderboardEntries[14].score) + 1 : 1000;
-        const need = Math.max(1, cutoff - finalScore);
-        goRankBadgeEl.textContent = `OUTSIDE TOP 15 · +${need.toLocaleString('en-GB')} TO ENTER`;
-        goRankBadgeEl.className = 'rank-badge';
-      }
-    }
-
-    const previewTag = (driverInput && driverInput.value.trim()) || 'YOU (UNSAVED)';
     renderLeaderboardRows(goLbBodyEl, leaderboardEntries, {
       previewScore: finalScore,
-      previewName: previewTag,
+      previewName: activeDriverName || 'YOU',
       previewSpec: selectedSpec,
     });
-    fetchLeaderboard();
+    autoSubmitScore(finalScore);
   };
 
   // =========================================================================
@@ -3543,16 +3620,16 @@
     if (shakeMag < 0.002) shakeMag = 0;
 
     if (state === 'title' || state === 'boot') {
-      // Low dramatic rolling-rig shot alongside the gleaming supercar!
+      // Un-cropped Hero Showroom Framing: entire sculpted supercar shines above the bottom dock!
       const orbit = Math.sin(nowSec * 0.24);
       const rigX = isNarrow
-        ? renderPx - 2.9
-        : THREE.MathUtils.clamp(renderPx - 4.35 - orbit * 0.85, -6.65, -2.0);
-      const rigY = isNarrow ? 1.75 : 1.38 + Math.sin(nowSec * 0.38) * 0.13;
-      const rigZ = isNarrow ? 5.6 : 4.25 + orbit * 1.4;
-      const lX = isNarrow ? renderPx : renderPx - 1.72;
-      const lY = isNarrow ? 0.35 : 0.8;
-      const lZ = -3.8;
+        ? renderPx - 2.6
+        : THREE.MathUtils.clamp(renderPx - 3.35 - orbit * 0.85, -6.2, -1.6);
+      const rigY = isNarrow ? 1.85 : 1.62 + Math.sin(nowSec * 0.36) * 0.1;
+      const rigZ = isNarrow ? 6.2 : 5.65 + orbit * 1.1;
+      const lX = isNarrow ? renderPx : renderPx - 0.52;
+      const lY = isNarrow ? 0.28 : 0.62;
+      const lZ = -1.1;
 
       camPosX = THREE.MathUtils.damp(camPosX, rigX, 5.5, dt);
       camPosY = THREE.MathUtils.damp(camPosY, rigY, 5.5, dt);
@@ -3561,7 +3638,7 @@
       camLookY = THREE.MathUtils.damp(camLookY, lY, 5.5, dt);
       camLookZ = THREE.MathUtils.damp(camLookZ, lZ, 5.5, dt);
 
-      const showroomFov = 50;
+      const showroomFov = isNarrow ? 50 : 45;
       if (Math.abs(camera.fov - showroomFov) > 0.04) {
         camera.fov = THREE.MathUtils.damp(camera.fov, showroomFov, 5, dt);
         camera.updateProjectionMatrix();
@@ -3652,6 +3729,9 @@
       bootScreenEl.classList.add('is-done');
       window.setTimeout(() => {
         if (bootScreenEl) bootScreenEl.hidden = true;
+        if (driverInput && !driverInput.value.trim() && state === 'title') {
+          driverInput.focus();
+        }
       }, 620);
     }
   };
@@ -3797,7 +3877,18 @@
     });
   }
 
-  if (btnPlay) btnPlay.addEventListener('click', startRun);
+  if (launchForm) {
+    launchForm.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      startRun();
+    });
+  }
+  if (driverInput) {
+    driverInput.addEventListener('input', () => {
+      driverInput.classList.remove('is-error');
+      if (nameErrorEl) nameErrorEl.textContent = '';
+    });
+  }
   if (btnRetry) btnRetry.addEventListener('click', startRun);
   if (btnPause) btnPause.addEventListener('click', togglePause);
   if (btnResume) btnResume.addEventListener('click', togglePause);
@@ -3810,71 +3901,6 @@
   if (btnOvBoard) btnOvBoard.addEventListener('click', () => openBoard());
   if (wrPillEl) wrPillEl.addEventListener('click', () => openBoard());
   if (btnCloseBoard) btnCloseBoard.addEventListener('click', closeBoard);
-
-  if (scoreForm) {
-    scoreForm.addEventListener('submit', async (ev) => {
-      ev.preventDefault();
-      if (submitted || score < 1) return;
-      const name = String(driverInput ? driverInput.value : '').trim();
-      if (name.length < 2) {
-        if (submitStatusEl) {
-          submitStatusEl.textContent = 'Enter at least 2 characters for your driver tag.';
-          submitStatusEl.className = 'submit-status is-err';
-        }
-        return;
-      }
-
-      if (btnSubmit) btnSubmit.disabled = true;
-      if (submitStatusEl) {
-        submitStatusEl.textContent = 'LOCKING SCORE ONTO CLOUDFLARE D1…';
-        submitStatusEl.className = 'submit-status';
-      }
-
-      try {
-        window.localStorage.setItem('motorway_gap_tag', name);
-      } catch {
-        // ignore
-      }
-
-      try {
-        const res = await fetch('/api/scores', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            playerName: name,
-            score: Math.floor(score),
-            closeCalls,
-            topSpeedMph: Math.round(topSpeedMph),
-            distanceTenths: Math.round(distanceMiles * 10),
-            maxCombo,
-            carSpec: selectedSpec,
-          }),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Could not save score.');
-        submitted = true;
-        leaderboardEntries = Array.isArray(data.entries) ? data.entries : leaderboardEntries;
-        totalGlobalRuns += 1;
-        updateShowroomRecord();
-        if (submitStatusEl) {
-          submitStatusEl.textContent = `LOCKED! RANKED #${data.rank} WORLDWIDE!`;
-          submitStatusEl.className = 'submit-status is-ok';
-        }
-        if (goRankBadgeEl) {
-          goRankBadgeEl.textContent = `✓ LOCKED #${data.rank} WORLDWIDE`;
-          goRankBadgeEl.className = 'rank-badge is-saved';
-        }
-        renderLeaderboardRows(goLbBodyEl, leaderboardEntries, { highlightId: data.id });
-        renderLeaderboardRows(lbBodyEl, leaderboardEntries, { highlightId: data.id });
-      } catch (err) {
-        if (btnSubmit) btnSubmit.disabled = false;
-        if (submitStatusEl) {
-          submitStatusEl.textContent = err instanceof Error ? err.message : 'Failed to save score.';
-          submitStatusEl.className = 'submit-status is-err';
-        }
-      }
-    });
-  }
 
   // =========================================================================
   // MAIN 120Hz ACCUMULATOR + NATIVE-REFRESH INTERPOLATION LOOP
